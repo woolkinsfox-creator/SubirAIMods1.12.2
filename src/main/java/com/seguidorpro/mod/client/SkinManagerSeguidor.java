@@ -18,6 +18,8 @@ import javax.swing.JFileChooser;
 import javax.swing.UIManager;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.Graphics2D;
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.util.HashMap;
@@ -103,7 +105,6 @@ public class SkinManagerSeguidor {
             mc.player.sendMessage(new TextComponentString("[SeguidorPro] Abriendo buscador de archivos para elegir skin (.png)..."));
         }
 
-        // Liberar cursor y pantalla completa en el hilo de Minecraft antes de abrir ventana
         if (mc != null) {
             mc.addScheduledTask(new Runnable() {
                 @Override
@@ -148,9 +149,9 @@ public class SkinManagerSeguidor {
                     dialog.setLocationRelativeTo(null);
 
                     final JDialog refDialog = dialog;
-                    chooser.addActionListener(new java.awt.event.ActionListener() {
+                    chooser.addActionListener(new ActionListener() {
                         @Override
-                        public void actionPerformed(java.awt.event.ActionEvent e) {
+                        public void actionPerformed(ActionEvent e) {
                             refDialog.dispose();
                         }
                     });
