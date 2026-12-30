@@ -76,7 +76,7 @@ public class PacketModoSeguidor implements IMessage {
                                 seg.setModo(msg.accion);
                             }
                         } else {
-                            player.sendMessage(new TextComponentString(LangHelper.msg(player.language, "not_yours")));
+                            player.sendMessage(new TextComponentString(LangHelper.msg("es", "not_yours")));
                         }
                     }
                 }
