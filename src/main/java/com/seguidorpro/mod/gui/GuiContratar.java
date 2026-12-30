@@ -10,7 +10,6 @@ import net.minecraft.client.gui.GuiScreen;
 import java.io.IOException;
 
 public class GuiContratar extends GuiScreen {
-
     private final EntitySeguidor seguidor;
 
     public GuiContratar(EntitySeguidor seguidor) {
@@ -20,14 +19,15 @@ public class GuiContratar extends GuiScreen {
     @Override
     public void initGui() {
         this.buttonList.clear();
-        this.buttonList.add(new GuiButton(0, this.width / 2 - 100, this.height / 2 - 10, 200, 20, LangHelper.tr("gui_hire_yes")));
-        this.buttonList.add(new GuiButton(1, this.width / 2 - 100, this.height / 2 + 15, 200, 20, LangHelper.tr("gui_hire_no")));
+        String lang = this.mc.player != null ? this.mc.player.getLanguage() : "es_es";
+        this.buttonList.add(new GuiButton(0, this.width / 2 - 100, this.height / 2 - 10, 200, 20, LangHelper.tr(lang, "gui.hire")));
+        this.buttonList.add(new GuiButton(1, this.width / 2 - 100, this.height / 2 + 15, 200, 20, LangHelper.tr(lang, "gui.no")));
     }
 
     @Override
     protected void actionPerformed(GuiButton button) throws IOException {
-        if (button.id == 0 && seguidor != null) {
-            SeguidorMod.network.sendToServer(new PacketModoSeguidor(seguidor.getEntityId(), 1, 0));
+        if (button.id == 0) {
+            SeguidorMod.network.sendToServer(new PacketModoSeguidor(seguidor.getEntityId(), 1, ""));
         }
         this.mc.displayGuiScreen(null);
     }
@@ -35,12 +35,8 @@ public class GuiContratar extends GuiScreen {
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         this.drawDefaultBackground();
-        this.drawCenteredString(this.fontRenderer, LangHelper.tr("gui_hire_title"), this.width / 2, this.height / 2 - 35, 0xFFFFFF);
+        String lang = this.mc.player != null ? this.mc.player.getLanguage() : "es_es";
+        this.drawCenteredString(this.fontRenderer, LangHelper.tr(lang, "gui.hire_title"), this.width / 2, this.height / 2 - 40, 0xFFFFFF);
         super.drawScreen(mouseX, mouseY, partialTicks);
-    }
-
-    @Override
-    public boolean doesGuiPauseGame() {
-        return false;
     }
 }
