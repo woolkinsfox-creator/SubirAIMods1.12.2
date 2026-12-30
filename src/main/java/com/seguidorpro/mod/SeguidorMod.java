@@ -16,7 +16,6 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegistryEvent;
 import net.minecraftforge.fml.client.registry.RenderingRegistry;
 import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.common.event.FMLInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.network.NetworkRegistry;
@@ -48,13 +47,6 @@ public class SeguidorMod {
         }
     }
 
-    @Mod.EventHandler
-    public void init(FMLInitializationEvent event) {
-        if (event.getSide().isClient()) {
-            initClientKeys();
-        }
-    }
-
     @SubscribeEvent
     public void registerItems(RegistryEvent.Register<Item> event) {
         event.getRegistry().register(INVOCADOR);
@@ -70,10 +62,5 @@ public class SeguidorMod {
     private void registerClientSide() {
         RenderingRegistry.registerEntityRenderingHandler(EntitySeguidor.class, RenderSeguidor::new);
         ClientProxy.init();
-    }
-
-    @SideOnly(Side.CLIENT)
-    private void initClientKeys() {
-        ClientProxy.registerKeys();
     }
 }
