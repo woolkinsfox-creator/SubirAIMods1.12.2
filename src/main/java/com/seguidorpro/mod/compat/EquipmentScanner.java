@@ -11,256 +11,272 @@ import net.minecraft.inventory.EntityEquipmentSlot;
 import net.minecraft.item.*;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
+
 import java.util.Collection;
 
 public class EquipmentScanner {
 
-    public static void equiparMejorArmaYEscudo(EntitySeguidor seg) {
-        int mejorSlotArma = -1;
-        double mejorDano = evaluarDanoArma(seg.equipo.getStackInSlot(4));
+    public static void equiparMejorArmaYEscudo(EntitySeguidor seguidor) {
+        if (seguidor == null) return;
+        UsefulBackpacksScanner.extraerHerramientaDeMochilas(seguidor, ItemSword.class);
+        UsefulBackpacksScanner.extraerHerramientaDeMochilas(seguidor, ItemShield.class);
 
-        for (int i = 0; i < seg.mochila.getSizeInventory(); i++) {
-            ItemStack st = seg.mochila.getStackInSlot(i);
-            double d = evaluarDanoArma(st);
-            if (d > mejorDano) {
-                mejorDano = d;
+        int mejorSlotArma = -1;
+        double mejorScoreArma = evaluarArma(seguidor.equipo.getStackInSlot(4));
+
+        for (int i = 0; i < seguidor.mochila.getSizeInventory(); i++) {
+            ItemStack st = seguidor.mochila.getStackInSlot(i);
+            double score = evaluarArma(st);
+            if (score > mejorScoreArma) {
+                mejorScoreArma = score;
                 mejorSlotArma = i;
             }
         }
+
         if (mejorSlotArma != -1) {
-            ItemStack vieja = seg.equipo.getStackInSlot(4);
-            seg.equipo.setInventorySlotContents(4, seg.mochila.getStackInSlot(mejorSlotArma));
-            seg.mochila.setInventorySlotContents(mejorSlotArma, vieja);
+            ItemStack actual = seguidor.equipo.getStackInSlot(4);
+            seguidor.equipo.setInventorySlotContents(4, seguidor.mochila.getStackInSlot(mejorSlotArma));
+            seguidor.mochila.setInventorySlotContents(mejorSlotArma, actual);
+            seguidor.sincronizarEquipoVisible();
         }
 
-        ItemStack offhand = seg.equipo.getStackInSlot(5);
-        if (!(offhand.getItem() instanceof ItemShield)) {
-            int slotEscudo = -1;
-            for (int i = 0; i < seg.mochila.getSizeInventory(); i++) {
-                if (seg.mochila.getStackInSlot(i).getItem() instanceof ItemShield) {
-                    slotEscudo = i;
-                    break;
-                }
-            }
-            if (slotEscudo != -1) {
-                seg.equipo.setInventorySlotContents(5, seg.mochila.getStackInSlot(slotEscudo));
-                seg.mochila.setInventorySlotContents(slotEscudo, offhand);
-            } else {
-                ItemStack escudoMochila = UsefulBackpacksScanner.extraerEscudoDeMochilas(seg);
-                if (!escudoMochila.isEmpty()) {
-                    seg.equipo.setInventorySlotContents(5, escudoMochila);
-                    if (!offhand.isEmpty()) seg.guardarEnMochila(offhand);
-                }
+        int mejorSlotEscudo = -1;
+        int mejorDurabilidad = evaluarEscudo(seguidor.equipo.getStackInSlot(5));
+        for (int i = 0; i < seguidor.mochila.getSizeInventory(); i++) {
+            ItemStack st = seguidor.mochila.getStackInSlot(i);
+            int dur = evaluarEscudo(st);
+            if (dur > mejorDurabilidad) {
+                mejorDurabilidad = dur;
+                mejorSlotEscudo = i;
             }
         }
-        seg.sincronizarEquipoVisible();
-    }
-
-    private static double evaluarDanoArma(ItemStack stack) {
-        if (stack.isEmpty() || stack.getItem() instanceof ItemBow) return -1;
-        double base = 1.0;
-        Collection<AttributeModifier> mods = stack.getAttributeModifiers(EntityEquipmentSlot.MAINHAND)
-                .get(SharedMonsterAttributes.ATTACK_DAMAGE.getName());
-        for (AttributeModifier mod : mods) {
-            base += mod.getAmount();
+        if (mejorSlotEscudo != -1) {
+            ItemStack actualOff = seguidor.equipo.getStackInSlot(5);
+            seguidor.equipo.setInventorySlotContents(5, seguidor.mochila.getStackInSlot(mejorSlotEscudo));
+            seguidor.mochila.setInventorySlotContents(mejorSlotEscudo, actualOff);
+            seguidor.sincronizarEquipoVisible();
         }
-        int filo = EnchantmentHelper.getEnchantmentLevel(Enchantments.SHARPNESS, stack);
-        if (filo > 0) base += 0.5 * filo + 0.5;
-        return base;
     }
 
-    public static void equiparMejorArmadura(EntitySeguidor seg) {
-        EntityEquipmentSlot[] slots = {
-            EntityEquipmentSlot.HEAD,
-            EntityEquipmentSlot.CHEST,
-            EntityEquipmentSlot.LEGS,
-            EntityEquipmentSlot.FEET
+    public static void equiparMejorArmadura(EntitySeguidor seguidor) {
+        if (seguidor == null) return;
+        EntityEquipmentSlot[] slots = new EntityEquipmentSlot[]{
+                EntityEquipmentSlot.HEAD, EntityEquipmentSlot.CHEST,
+                EntityEquipmentSlot.LEGS, EntityEquipmentSlot.FEET
         };
-        for (int s = 0; s < 4; s++) {
-            EntityEquipmentSlot eqSlot = slots[s];
-            ItemStack actual = seg.equipo.getStackInSlot(s);
-            if (!actual.isEmpty() && EnchantmentHelper.hasBindingCurse(actual)) continue;
+        for (int idx = 0; idx < slots.length; idx++) {
+            EntityEquipmentSlot slot = slots[idx];
+            ItemStack equipada = seguidor.equipo.getStackInSlot(idx);
+            if (!equipada.isEmpty() && EnchantmentHelper.hasBindingCurse(equipada)) continue;
 
-            double mejorScore = evaluarArmadura(actual, eqSlot);
-            int mejorIdx = -1;
-            for (int i = 0; i < seg.mochila.getSizeInventory(); i++) {
-                ItemStack st = seg.mochila.getStackInSlot(i);
-                if (st.isEmpty() || EnchantmentHelper.hasBindingCurse(st)) continue;
-                double sc = evaluarArmadura(st, eqSlot);
+            double mejorScore = evaluarArmadura(equipada, slot);
+            int mejorSlot = -1;
+
+            for (int i = 0; i < seguidor.mochila.getSizeInventory(); i++) {
+                ItemStack cand = seguidor.mochila.getStackInSlot(i);
+                if (cand.isEmpty() || EnchantmentHelper.hasBindingCurse(cand)) continue;
+                double sc = evaluarArmadura(cand, slot);
                 if (sc > mejorScore) {
                     mejorScore = sc;
-                    mejorIdx = i;
+                    mejorSlot = i;
                 }
             }
-            if (mejorIdx != -1) {
-                seg.equipo.setInventorySlotContents(s, seg.mochila.getStackInSlot(mejorIdx));
-                seg.mochila.setInventorySlotContents(mejorIdx, actual);
+
+            if (mejorSlot != -1) {
+                seguidor.equipo.setInventorySlotContents(idx, seguidor.mochila.getStackInSlot(mejorSlot));
+                seguidor.mochila.setInventorySlotContents(mejorSlot, equipada);
+                seguidor.sincronizarEquipoVisible();
             }
         }
-        seg.sincronizarEquipoVisible();
     }
 
-    private static double evaluarArmadura(ItemStack stack, EntityEquipmentSlot slot) {
-        if (stack.isEmpty() || !(stack.getItem() instanceof ItemArmor)) return -1;
-        ItemArmor armor = (ItemArmor) stack.getItem();
-        if (armor.armorType != slot) return -1;
-        double score = armor.damageReduceAmount * 2.0 + armor.toughness;
-        score += EnchantmentHelper.getEnchantmentLevel(Enchantments.PROTECTION, stack) * 1.5;
-        return score;
-    }
+    public static boolean equiparMejorArco(EntitySeguidor seguidor) {
+        if (seguidor == null) return false;
+        UsefulBackpacksScanner.extraerHerramientaDeMochilas(seguidor, ItemBow.class);
 
-    public static boolean equiparMejorArco(EntitySeguidor seg) {
-        if (encontrarFlecha(seg).isEmpty() && EnchantmentHelper.getEnchantmentLevel(Enchantments.INFINITY, seg.equipo.getStackInSlot(4)) <= 0) {
-            return false;
-        }
-        double mejorScore = evaluarArco(seg.equipo.getStackInSlot(4));
-        int mejorIdx = -1;
-        for (int i = 0; i < seg.mochila.getSizeInventory(); i++) {
-            double sc = evaluarArco(seg.mochila.getStackInSlot(i));
+        int mejorSlot = -1;
+        double mejorScore = evaluarArco(seguidor.equipo.getStackInSlot(4));
+
+        for (int i = 0; i < seguidor.mochila.getSizeInventory(); i++) {
+            ItemStack st = seguidor.mochila.getStackInSlot(i);
+            double sc = evaluarArco(st);
             if (sc > mejorScore) {
                 mejorScore = sc;
-                mejorIdx = i;
-            }
-        }
-        if (mejorIdx != -1) {
-            ItemStack vieja = seg.equipo.getStackInSlot(4);
-            seg.equipo.setInventorySlotContents(4, seg.mochila.getStackInSlot(mejorIdx));
-            seg.mochila.setInventorySlotContents(mejorIdx, vieja);
-            seg.sincronizarEquipoVisible();
-        }
-        return seg.equipo.getStackInSlot(4).getItem() instanceof ItemBow;
-    }
-
-    private static double evaluarArco(ItemStack stack) {
-        if (stack.isEmpty() || !(stack.getItem() instanceof ItemBow)) return -1;
-        double sc = 10.0;
-        sc += EnchantmentHelper.getEnchantmentLevel(Enchantments.POWER, stack) * 3.0;
-        sc += EnchantmentHelper.getEnchantmentLevel(Enchantments.FLAME, stack) * 2.0;
-        sc += EnchantmentHelper.getEnchantmentLevel(Enchantments.INFINITY, stack) * 4.0;
-        return sc;
-    }
-
-    public static ItemStack encontrarFlecha(EntitySeguidor seg) {
-        if (seg.equipo.getStackInSlot(5).getItem() instanceof ItemArrow) return seg.equipo.getStackInSlot(5);
-        for (int i = 0; i < seg.mochila.getSizeInventory(); i++) {
-            ItemStack st = seg.mochila.getStackInSlot(i);
-            if (st.getItem() instanceof ItemArrow) return st;
-        }
-        return UsefulBackpacksScanner.extraerFlechaDeMochilas(seg);
-    }
-
-    public static void consumirFlecha(EntitySeguidor seg, ItemStack arco) {
-        if (EnchantmentHelper.getEnchantmentLevel(Enchantments.INFINITY, arco) > 0) return;
-        ItemStack f = encontrarFlecha(seg);
-        if (!f.isEmpty()) f.shrink(1);
-    }
-
-    public static boolean equiparMejorPicoParaBloque(EntitySeguidor seg, World world, BlockPos pos) {
-        IBlockState state = world.getBlockState(pos);
-        int reqLevel = state.getBlock().getHarvestLevel(state);
-
-        ItemStack actual = seg.equipo.getStackInSlot(4);
-        double mejorScore = evaluarPico(actual, state, reqLevel);
-        int mejorIdx = -1;
-
-        for (int i = 0; i < seg.mochila.getSizeInventory(); i++) {
-            ItemStack st = seg.mochila.getStackInSlot(i);
-            double sc = evaluarPico(st, state, reqLevel);
-            if (sc > mejorScore) {
-                mejorScore = sc;
-                mejorIdx = i;
+                mejorSlot = i;
             }
         }
 
-        if (mejorIdx != -1) {
-            seg.equipo.setInventorySlotContents(4, seg.mochila.getStackInSlot(mejorIdx));
-            seg.mochila.setInventorySlotContents(mejorIdx, actual);
-            seg.sincronizarEquipoVisible();
-            return true;
+        if (mejorSlot != -1) {
+            ItemStack actual = seguidor.equipo.getStackInSlot(4);
+            seguidor.equipo.setInventorySlotContents(4, seguidor.mochila.getStackInSlot(mejorSlot));
+            seguidor.mochila.setInventorySlotContents(mejorSlot, actual);
+            seguidor.sincronizarEquipoVisible();
         }
-        if (mejorScore > 0) return true;
+        return seguidor.equipo.getStackInSlot(4).getItem() instanceof ItemBow;
+    }
 
-        ItemStack deMochila = UsefulBackpacksScanner.extraerHerramientaDeMochilas(seg, ItemPickaxe.class);
-        if (!deMochila.isEmpty() && evaluarPico(deMochila, state, reqLevel) > 0) {
-            if (!actual.isEmpty()) seg.guardarEnMochila(actual);
-            seg.equipo.setInventorySlotContents(4, deMochila);
-            seg.sincronizarEquipoVisible();
-            return true;
+    public static boolean tieneFlechas(EntitySeguidor seguidor, ItemStack arco) {
+        if (EnchantmentHelper.getEnchantmentLevel(Enchantments.INFINITY, arco) > 0) return true;
+        if (seguidor.equipo.getStackInSlot(5).getItem() instanceof ItemArrow) return true;
+        for (int i = 0; i < seguidor.mochila.getSizeInventory(); i++) {
+            if (seguidor.mochila.getStackInSlot(i).getItem() instanceof ItemArrow) return true;
         }
         return false;
     }
 
-    private static double evaluarPico(ItemStack stack, IBlockState state, int reqLevel) {
-        if (stack.isEmpty()) return -1;
-        int level = stack.getItem().getHarvestLevel(stack, "pickaxe", null, state);
-        if (level < 0 && stack.getItem() instanceof ItemPickaxe) {
-            level = ((ItemPickaxe) stack.getItem()).getToolMaterial().getHarvestLevel();
+    public static ItemStack crearFlechaEncantada(World world, EntitySeguidor seguidor, ItemStack arco) {
+        if (EnchantmentHelper.getEnchantmentLevel(Enchantments.INFINITY, arco) > 0) {
+            return new ItemStack(Items.ARROW);
         }
-        if (level < reqLevel) return -1;
-        float speed = stack.getDestroySpeed(state);
-        int eff = EnchantmentHelper.getEnchantmentLevel(Enchantments.EFFICIENCY, stack);
-        return speed + (eff > 0 ? eff * eff + 1 : 0) + level * 2.0;
+        ItemStack off = seguidor.equipo.getStackInSlot(5);
+        if (off.getItem() instanceof ItemArrow) {
+            ItemStack res = off.splitStack(1);
+            if (off.isEmpty()) seguidor.equipo.setInventorySlotContents(5, ItemStack.EMPTY);
+            return res;
+        }
+        for (int i = 0; i < seguidor.mochila.getSizeInventory(); i++) {
+            ItemStack st = seguidor.mochila.getStackInSlot(i);
+            if (st.getItem() instanceof ItemArrow) {
+                ItemStack res = st.splitStack(1);
+                if (st.isEmpty()) seguidor.mochila.setInventorySlotContents(i, ItemStack.EMPTY);
+                return res;
+            }
+        }
+        return new ItemStack(Items.ARROW);
     }
 
-    public static int obtenerTiempoPicado(EntitySeguidor seg, World world, BlockPos pos) {
+    public static void consumirFlecha(EntitySeguidor seguidor, ItemStack arco) {
+        crearFlechaEncantada(seguidor.world, seguidor, arco);
+    }
+
+    public static boolean equiparMejorPicoParaBloque(EntitySeguidor seguidor, IBlockState state) {
+        if (seguidor == null) return false;
+        UsefulBackpacksScanner.extraerHerramientaDeMochilas(seguidor, ItemPickaxe.class);
+
+        int reqLevel = state != null ? state.getBlock().getHarvestLevel(state) : 0;
+        int mejorSlot = -1;
+        double mejorScore = evaluarHerramientaMineria(seguidor.equipo.getStackInSlot(4), ItemPickaxe.class, reqLevel, state);
+
+        for (int i = 0; i < seguidor.mochila.getSizeInventory(); i++) {
+            ItemStack st = seguidor.mochila.getStackInSlot(i);
+            double sc = evaluarHerramientaMineria(st, ItemPickaxe.class, reqLevel, state);
+            if (sc > mejorScore) {
+                mejorScore = sc;
+                mejorSlot = i;
+            }
+        }
+
+        if (mejorSlot != -1) {
+            ItemStack actual = seguidor.equipo.getStackInSlot(4);
+            seguidor.equipo.setInventorySlotContents(4, seguidor.mochila.getStackInSlot(mejorSlot));
+            seguidor.mochila.setInventorySlotContents(mejorSlot, actual);
+            seguidor.sincronizarEquipoVisible();
+        }
+
+        ItemStack mano = seguidor.equipo.getStackInSlot(4);
+        return !mano.isEmpty() && mano.getItem() instanceof ItemPickaxe;
+    }
+
+    public static boolean equiparMejorHacha(EntitySeguidor seguidor) {
+        if (seguidor == null) return false;
+        UsefulBackpacksScanner.extraerHerramientaDeMochilas(seguidor, ItemAxe.class);
+
+        int mejorSlot = -1;
+        double mejorScore = evaluarHerramientaMineria(seguidor.equipo.getStackInSlot(4), ItemAxe.class, 0, null);
+
+        for (int i = 0; i < seguidor.mochila.getSizeInventory(); i++) {
+            ItemStack st = seguidor.mochila.getStackInSlot(i);
+            double sc = evaluarHerramientaMineria(st, ItemAxe.class, 0, null);
+            if (sc > mejorScore) {
+                mejorScore = sc;
+                mejorSlot = i;
+            }
+        }
+
+        if (mejorSlot != -1) {
+            ItemStack actual = seguidor.equipo.getStackInSlot(4);
+            seguidor.equipo.setInventorySlotContents(4, seguidor.mochila.getStackInSlot(mejorSlot));
+            seguidor.mochila.setInventorySlotContents(mejorSlot, actual);
+            seguidor.sincronizarEquipoVisible();
+        }
+
+        ItemStack mano = seguidor.equipo.getStackInSlot(4);
+        return !mano.isEmpty() && mano.getItem() instanceof ItemAxe;
+    }
+
+    public static int obtenerTicksPicado(EntitySeguidor seguidor, World world, BlockPos pos) {
         IBlockState state = world.getBlockState(pos);
         float hardness = state.getBlockHardness(world, pos);
-        if (hardness < 0) return 9999;
-        if (hardness == 0) return 2;
-        ItemStack herramienta = seg.equipo.getStackInSlot(4);
-        float speed = herramienta.isEmpty() ? 1.0F : herramienta.getDestroySpeed(state);
-        if (speed > 1.0F) {
-            int eff = EnchantmentHelper.getEnchantmentLevel(Enchantments.EFFICIENCY, herramienta);
-            if (eff > 0) speed += eff * eff + 1;
-        }
-        int ticks = Math.round((hardness * 30.0F) / Math.max(1.0F, speed));
-        return Math.max(4, Math.min(80, ticks));
-    }
+        if (hardness < 0.0F) return 999999;
+        if (hardness == 0.0F) return 2;
 
-    public static boolean equiparMejorHacha(EntitySeguidor seg) {
-        ItemStack actual = seg.equipo.getStackInSlot(4);
-        double mejorScore = evaluarHacha(actual);
-        int mejorIdx = -1;
-        for (int i = 0; i < seg.mochila.getSizeInventory(); i++) {
-            double sc = evaluarHacha(seg.mochila.getStackInSlot(i));
-            if (sc > mejorScore) {
-                mejorScore = sc;
-                mejorIdx = i;
+        ItemStack tool = seguidor.equipo.getStackInSlot(4);
+        float speed = 1.0F;
+        if (!tool.isEmpty()) {
+            speed = tool.getDestroySpeed(state);
+            if (speed > 1.0F) {
+                int eff = EnchantmentHelper.getEnchantmentLevel(Enchantments.EFFICIENCY, tool);
+                if (eff > 0) speed += (eff * eff + 1);
             }
         }
-        if (mejorIdx != -1) {
-            seg.equipo.setInventorySlotContents(4, seg.mochila.getStackInSlot(mejorIdx));
-            seg.mochila.setInventorySlotContents(mejorIdx, actual);
-            seg.sincronizarEquipoVisible();
-            return true;
-        }
-        if (mejorScore > 0) return true;
-
-        ItemStack deMochila = UsefulBackpacksScanner.extraerHerramientaDeMochilas(seg, ItemAxe.class);
-        if (!deMochila.isEmpty()) {
-            if (!actual.isEmpty()) seg.guardarEnMochila(actual);
-            seg.equipo.setInventorySlotContents(4, deMochila);
-            seg.sincronizarEquipoVisible();
-            return true;
-        }
-        return false;
-    }
-
-    private static double evaluarHacha(ItemStack stack) {
-        if (stack.isEmpty() || !(stack.getItem() instanceof ItemAxe)) return -1;
-        int eff = EnchantmentHelper.getEnchantmentLevel(Enchantments.EFFICIENCY, stack);
-        return 10.0 + eff * 3.0;
+        int ticks = (int) Math.ceil((hardness * 30.0F) / Math.max(1.0F, speed));
+        return Math.max(4, Math.min(ticks, 120));
     }
 
     public static int prioridadOrden(ItemStack stack) {
         if (stack.isEmpty()) return 99;
-        if (UsefulBackpacksScanner.esMochila(stack)) return 1;
         Item item = stack.getItem();
+        if (UsefulBackpacksScanner.esMochila(stack)) return 1;
         if (item instanceof ItemSword || item instanceof ItemBow || item instanceof ItemShield) return 2;
-        if (item instanceof ItemTool) return 3;
+        if (item instanceof ItemPickaxe || item instanceof ItemAxe || item instanceof ItemSpade) return 3;
         if (item instanceof ItemArmor) return 4;
         if (item instanceof ItemFood) return 5;
-        if (item == Items.ARROW || item == Items.BONE) return 6;
-        return 7;
+        return 6;
+    }
+
+    private static double evaluarArma(ItemStack st) {
+        if (st.isEmpty()) return 0.0D;
+        Item item = st.getItem();
+        if (!(item instanceof ItemSword) && !(item instanceof ItemAxe)) return 0.0D;
+        double dmg = 1.0D;
+        Collection<AttributeModifier> mods = st.getAttributeModifiers(EntityEquipmentSlot.MAINHAND)
+                .get(SharedMonsterAttributes.ATTACK_DAMAGE.getName());
+        for (AttributeModifier m : mods) dmg += m.getAmount();
+        if (item instanceof ItemAxe) dmg -= 0.5D;
+        dmg += EnchantmentHelper.getEnchantmentLevel(Enchantments.SHARPNESS, st) * 1.25D;
+        return dmg;
+    }
+
+    private static int evaluarEscudo(ItemStack st) {
+        if (st.isEmpty() || !(st.getItem() instanceof ItemShield)) return 0;
+        return Math.max(1, st.getMaxDamage() - st.getItemDamage());
+    }
+
+    private static double evaluarArmadura(ItemStack st, EntityEquipmentSlot slot) {
+        if (st.isEmpty() || !(st.getItem() instanceof ItemArmor)) return 0.0D;
+        ItemArmor armor = (ItemArmor) st.getItem();
+        if (armor.armorType != slot) return 0.0D;
+        double score = armor.damageReduceAmount * 10.0D + armor.toughness * 2.0D;
+        score += EnchantmentHelper.getEnchantmentLevel(Enchantments.PROTECTION, st) * 3.0D;
+        return score;
+    }
+
+    private static double evaluarArco(ItemStack st) {
+        if (st.isEmpty() || !(st.getItem() instanceof ItemBow)) return 0.0D;
+        double sc = 10.0D;
+        sc += EnchantmentHelper.getEnchantmentLevel(Enchantments.POWER, st) * 4.0D;
+        sc += EnchantmentHelper.getEnchantmentLevel(Enchantments.FLAME, st) * 3.0D;
+        sc += EnchantmentHelper.getEnchantmentLevel(Enchantments.INFINITY, st) * 5.0D;
+        return sc;
+    }
+
+    private static double evaluarHerramientaMineria(ItemStack st, Class<?> clase, int reqLevel, IBlockState state) {
+        if (st.isEmpty() || !clase.isInstance(st.getItem())) return 0.0D;
+        ItemTool tool = (ItemTool) st.getItem();
+        int level = tool.getHarvestLevel(st, clase == ItemPickaxe.class ? "pickaxe" : "axe", null, state);
+        double bonusNivel = (level >= reqLevel) ? 100.0D + level * 10.0D : level * 5.0D;
+        double speed = state != null ? st.getDestroySpeed(state) : 5.0D;
+        speed += EnchantmentHelper.getEnchantmentLevel(Enchantments.EFFICIENCY, st) * 3.0D;
+        return bonusNivel + speed;
     }
 }
