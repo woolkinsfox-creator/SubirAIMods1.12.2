@@ -9,6 +9,7 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.entity.RenderBiped;
 import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.client.renderer.entity.layers.LayerBipedArmor;
+import net.minecraft.item.ItemBow;
 import net.minecraft.item.ItemShield;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumFacing;
@@ -23,57 +24,76 @@ public class RenderSeguidor extends RenderBiped<EntitySeguidor> {
         super(renderManagerIn, new ModelPlayer(0.0F, false), 0.5F);
         this.modeloDefault = (ModelPlayer) this.mainModel;
         this.modeloSlim = new ModelPlayer(0.0F, true);
-        this.addLayer(new LayerBipedArmor(this));
+        this.addLayer(new LayerBipedArmor(this) {
+            @Override
+            protected void initArmor() {
+                this.modelLeggings = new ModelBiped(0.5F);
+                this.modelArmor = new ModelBiped(1.0F);
+            }
+        });
     }
 
     @Override
     protected void preRenderCallback(EntitySeguidor entitylivingbaseIn, float partialTickTime) {
-        GlStateManager.scale(0.9375F, 0.9375F, 0.9375F);
+        float scale = 0.9375F;
+        GlStateManager.scale(scale, scale, scale);
     }
 
     @Override
-    protected void applyRotations(EntitySeguidor entity, float p_77043_2_, float rotationYaw, float partialTicks) {
-        if (entity.estaDurmiendo()) {
-            float angulo = 0.0F;
-            BlockPos cama = entity.getCamaActual();
-            if (cama != null && entity.world.isBlockLoaded(cama)) {
-                IBlockState st = entity.world.getBlockState(cama);
+    protected void applyRotations(EntitySeguidor entityLiving, float p_77043_2_, float rotationYaw, float partialTicks) {
+        if (entityLiving.estaDurmiendo()) {
+            float dirYaw = 0.0F;
+            BlockPos cama = entityLiving.getCamaActual();
+            if (cama != null && entityLiving.world.isBlockLoaded(cama)) {
+                IBlockState st = entityLiving.world.getBlockState(cama);
                 if (st.getBlock() instanceof BlockBed) {
                     EnumFacing facing = st.getValue(BlockBed.FACING);
-                    angulo = facing.getHorizontalAngle();
+                    dirYaw = facing.getHorizontalAngle();
                 }
             }
-            GlStateManager.translate(0.0F, 0.25F, 0.0F);
-            GlStateManager.rotate(angulo + 90.0F, 0.0F, 1.0F, 0.0F);
+            GlStateManager.rotate(dirYaw, 0.0F, 1.0F, 0.0F);
             GlStateManager.rotate(90.0F, 0.0F, 0.0F, 1.0F);
             GlStateManager.rotate(270.0F, 0.0F, 1.0F, 0.0F);
-            GlStateManager.translate(0.0F, -0.75F, 0.0F);
             return;
         }
-        super.applyRotations(entity, p_77043_2_, rotationYaw, partialTicks);
+        super.applyRotations(entityLiving, p_77043_2_, rotationYaw, partialTicks);
     }
 
     @Override
     public void doRender(EntitySeguidor entity, double x, double y, double z, float entityYaw, float partialTicks) {
         ModelPlayer activo = entity.isSlim() ? this.modeloSlim : this.modeloDefault;
-        activo.isSneak = !entity.estaDurmiendo() && entity.isSneaking();
+        this.mainModel = activo;
 
         ItemStack mainHand = entity.getHeldItemMainhand();
         ItemStack offHand = entity.getHeldItemOffhand();
 
-        activo.rightArmPose = mainHand.isEmpty() ? ModelBiped.ArmPose.EMPTY : ModelBiped.ArmPose.ITEM;
-        activo.leftArmPose = offHand.isEmpty() ? ModelBiped.ArmPose.EMPTY : ModelBiped.ArmPose.ITEM;
+        ModelBiped.ArmPose poseDerecha = ModelBiped.ArmPose.EMPTY;
+        ModelBiped.ArmPose poseIzquierda = ModelBiped.ArmPose.EMPTY;
 
-        if (entity.estaBloqueando()) {
-            if (!offHand.isEmpty() && offHand.getItem() instanceof ItemShield) {
-                activo.leftArmPose = ModelBiped.ArmPose.BLOCK;
-            } else if (!mainHand.isEmpty() && mainHand.getItem() instanceof ItemShield) {
-                activo.rightArmPose = ModelBiped.ArmPose.BLOCK;
+        if (!mainHand.isEmpty()) {
+            if (entity.estaTensandoArco() && mainHand.getItem() instanceof ItemBow) {
+                poseDerecha = ModelBiped.ArmPose.BOW_AND_ARROW;
+            } else if (entity.estaBloqueando() && mainHand.getItem() instanceof ItemShield) {
+                poseDerecha = ModelBiped.ArmPose.BLOCK;
+            } else {
+                poseDerecha = ModelBiped.ArmPose.ITEM;
             }
         }
 
-        this.mainModel = activo;
-        super.doRender(entity, x, y, z, entityYaw, partialTicks);
+        if (!offHand.isEmpty()) {
+            if (entity.estaBloqueando() && offHand.getItem() instanceof ItemShield) {
+                poseIzquierda = ModelBiped.ArmPose.BLOCK;
+            } else {
+                poseIzquierda = ModelBiped.ArmPose.ITEM;
+            }
+        }
+
+        activo.rightArmPose = poseDerecha;
+        activo.leftArmPose = poseIzquierda;
+        activo.isSneak = entity.isSneaking();
+
+        double renderY = entity.estaDurmiendo() ? (y - 0.55D) : y;
+        super.doRender(entity, x, renderY, z, entityYaw, partialTicks);
     }
 
     @Override
