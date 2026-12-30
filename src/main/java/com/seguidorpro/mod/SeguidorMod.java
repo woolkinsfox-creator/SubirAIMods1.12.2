@@ -6,6 +6,7 @@ import com.seguidorpro.mod.entity.RenderSeguidor;
 import com.seguidorpro.mod.gui.GuiHandler;
 import com.seguidorpro.mod.item.ItemInvocador;
 import com.seguidorpro.mod.network.PacketAbrirSkinAlInvocar;
+import com.seguidorpro.mod.network.PacketAccionSeguidor;
 import com.seguidorpro.mod.network.PacketModoSeguidor;
 import net.minecraft.client.renderer.block.model.ModelResourceLocation;
 import net.minecraft.item.Item;
@@ -41,6 +42,7 @@ public class SeguidorMod {
         network = NetworkRegistry.INSTANCE.newSimpleChannel(MODID);
         network.registerMessage(PacketModoSeguidor.Handler.class, PacketModoSeguidor.class, 0, Side.SERVER);
         network.registerMessage(PacketAbrirSkinAlInvocar.Handler.class, PacketAbrirSkinAlInvocar.class, 1, Side.CLIENT);
+        network.registerMessage(PacketAccionSeguidor.Handler.class, PacketAccionSeguidor.class, 2, Side.SERVER);
 
         if (event.getSide().isClient()) {
             registerClientSide();

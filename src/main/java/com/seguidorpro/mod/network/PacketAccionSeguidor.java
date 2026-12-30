@@ -5,15 +5,18 @@ import com.seguidorpro.mod.entity.EntitySeguidor;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.util.text.TextComponentString;
+import net.minecraft.world.WorldServer;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
 import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
 
 public class PacketAccionSeguidor implements IMessage {
-    private int entityId;
-    private int accion;
+    public int entityId;
+    public int accion;
 
     public PacketAccionSeguidor() {}
+
     public PacketAccionSeguidor(int entityId, int accion) {
         this.entityId = entityId;
         this.accion = accion;
@@ -21,40 +24,46 @@ public class PacketAccionSeguidor implements IMessage {
 
     @Override
     public void fromBytes(ByteBuf buf) {
-        entityId = buf.readInt();
-        accion = buf.readInt();
+        this.entityId = buf.readInt();
+        this.accion = buf.readInt();
     }
 
     @Override
     public void toBytes(ByteBuf buf) {
-        buf.writeInt(entityId);
-        buf.writeInt(accion);
+        buf.writeInt(this.entityId);
+        buf.writeInt(this.accion);
     }
 
     public static class Handler implements IMessageHandler<PacketAccionSeguidor, IMessage> {
         @Override
-        public IMessage onMessage(PacketAccionSeguidor msg, MessageContext ctx) {
-            EntityPlayerMP player = ctx.getServerHandler().player;
-            player.getServerWorld().addScheduledTask(() -> {
-                Entity e = player.world.getEntityByID(msg.entityId);
-                if (e instanceof EntitySeguidor) {
-                    EntitySeguidor seg = (EntitySeguidor) e;
-                    if (msg.accion == 99 && !seg.isContratado()) {
-                        seg.setContratado(true, player);
-                    } else if (seg.esDueno(player)) {
-                        if (msg.accion == 50) {
-                            seg.setSlim(!seg.isSlim());
-                        } else if (msg.accion == 60) {
-                            player.openGui(SeguidorMod.instance, 3, player.world, seg.getEntityId(), 0, 0);
-                        } else if (msg.accion == 70) {
-                            seg.asignarHogar(player);
-                        } else if (msg.accion == 80) {
+        public IMessage onMessage(final PacketAccionSeguidor message, MessageContext ctx) {
+            final EntityPlayerMP player = ctx.getServerHandler().player;
+            final WorldServer world = player.getServerWorld();
+            world.addScheduledTask(new Runnable() {
+                @Override
+                public void run() {
+                    Entity ent = world.getEntityByID(message.entityId);
+                    if (!(ent instanceof EntitySeguidor)) return;
+                    EntitySeguidor seg = (EntitySeguidor) ent;
+
+                    if (!seg.isContratado() || !seg.esDueno(player)) {
+                        player.sendMessage(new TextComponentString("Este seguidor pertenece a otro jugador."));
+                        return;
+                    }
+
+                    switch (message.accion) {
+                        case 1:
+                            player.openGui(SeguidorMod.instance, 2, world, seg.getEntityId(), 0, 0);
+                            break;
+                        case 2:
                             seg.iniciarMineria(player);
-                        } else if (msg.accion == 81) {
+                            break;
+                        case 3:
+                            seg.asignarHogar(player);
+                            break;
+                        case 4:
                             seg.iniciarTala(player);
-                        } else {
-                            seg.setModo(msg.accion);
-                        }
+                            break;
                     }
                 }
             });
