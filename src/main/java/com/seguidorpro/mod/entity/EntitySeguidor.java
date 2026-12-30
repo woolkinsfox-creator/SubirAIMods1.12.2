@@ -5,6 +5,7 @@ import com.seguidorpro.mod.SeguidorMod;
 import com.seguidorpro.mod.compat.BaublesScanner;
 import com.seguidorpro.mod.compat.MascotaScanner;
 import com.seguidorpro.mod.compat.ModBlockScanner;
+import net.minecraft.block.Block;
 import net.minecraft.block.BlockBed;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.*;
@@ -13,6 +14,7 @@ import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.item.EntityXPOrb;
 import net.minecraft.entity.monster.IMob;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.projectile.EntityArrow;
 import net.minecraft.init.Items;
 import net.minecraft.init.SoundEvents;
 import net.minecraft.inventory.EntityEquipmentSlot;
@@ -20,6 +22,7 @@ import net.minecraft.inventory.InventoryBasic;
 import net.minecraft.item.ItemAxe;
 import net.minecraft.item.ItemFood;
 import net.minecraft.item.ItemPickaxe;
+import net.minecraft.item.ItemShield;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
@@ -31,6 +34,8 @@ import net.minecraft.util.EnumParticleTypes;
 import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.text.TextComponentString;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
@@ -51,6 +56,7 @@ public class EntitySeguidor extends EntityCreature {
     private static final DataParameter<Boolean> AGACHADO = EntityDataManager.createKey(EntitySeguidor.class, DataSerializers.BOOLEAN);
     private static final DataParameter<Boolean> DURMIENDO = EntityDataManager.createKey(EntitySeguidor.class, DataSerializers.BOOLEAN);
     private static final DataParameter<Optional<BlockPos>> CAMA_SYNC = EntityDataManager.createKey(EntitySeguidor.class, DataSerializers.OPTIONAL_BLOCK_POS);
+    private static final DataParameter<Boolean> BLOQUEANDO = EntityDataManager.createKey(EntitySeguidor.class, DataSerializers.BOOLEAN);
 
     public final InventoryBasic mochila = new InventoryBasic("Mochila", false, 36);
     public final InventoryBasic equipo = new InventoryBasic("Equipo", false, 6);
@@ -61,6 +67,7 @@ public class EntitySeguidor extends EntityCreature {
     private BlockPos objetivoBloque;
     private int xpAcumulada = 0;
     private int cooldownTrabajo = 0;
+    private int progresoPicado = 0;
 
     private int ticksComiendo = 0;
     private int slotComidaActual = -1;
@@ -68,6 +75,11 @@ public class EntitySeguidor extends EntityCreature {
 
     private boolean yendoADormirPorCuracion = false;
     private boolean yendoADormirPorDueno = false;
+
+    // Tacticas de combate estilo Guard Villagers con escudo
+    private int ticksBloqueo = 0;
+    private int cooldownEsquive = 0;
+    private int direccionStrafe = 1;
 
     public EntitySeguidor(World worldIn) {
         super(worldIn);
@@ -111,6 +123,7 @@ public class EntitySeguidor extends EntityCreature {
         this.dataManager.register(AGACHADO, false);
         this.dataManager.register(DURMIENDO, false);
         this.dataManager.register(CAMA_SYNC, Optional.absent());
+        this.dataManager.register(BLOQUEANDO, false);
     }
 
     @Override
@@ -134,6 +147,28 @@ public class EntitySeguidor extends EntityCreature {
                 return super.isSuitableTarget(target, includeInvincibles);
             }
         });
+    }
+
+    public boolean tieneEscudoEquipado() {
+        ItemStack off = equipo.getStackInSlot(5);
+        ItemStack main = equipo.getStackInSlot(4);
+        return (!off.isEmpty() && off.getItem() instanceof ItemShield) || (!main.isEmpty() && main.getItem() instanceof ItemShield);
+    }
+
+    private ItemStack getEscudoEquipado() {
+        ItemStack off = equipo.getStackInSlot(5);
+        if (!off.isEmpty() && off.getItem() instanceof ItemShield) return off;
+        ItemStack main = equipo.getStackInSlot(4);
+        if (!main.isEmpty() && main.getItem() instanceof ItemShield) return main;
+        return ItemStack.EMPTY;
+    }
+
+    public boolean estaBloqueando() {
+        return this.dataManager.get(BLOQUEANDO);
+    }
+
+    private void setBloqueando(boolean val) {
+        this.dataManager.set(BLOQUEANDO, val);
     }
 
     @Override
@@ -172,9 +207,36 @@ public class EntitySeguidor extends EntityCreature {
     @Override
     public boolean attackEntityAsMob(Entity entityIn) {
         if (estaRecuperando() || estaDurmiendo()) return false;
+        // Baja el escudo un instante para dar el golpe y vuelve a cubrirse si tiene escudo
+        setBloqueando(false);
         this.swingArm(EnumHand.MAIN_HAND);
         float dmg = (float) this.getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE).getAttributeValue();
-        return entityIn.attackEntityFrom(DamageSource.causeMobDamage(this), dmg);
+        boolean golpeo = entityIn.attackEntityFrom(DamageSource.causeMobDamage(this), dmg);
+        if (golpeo && tieneEscudoEquipado()) {
+            ticksBloqueo = 22;
+            setBloqueando(true);
+            ejecutarPasoEsquive(entityIn);
+        }
+        return golpeo;
+    }
+
+    private void ejecutarPasoEsquive(Entity objetivo) {
+        if (objetivo == null || cooldownEsquive > 0) return;
+        double dx = this.posX - objetivo.posX;
+        double dz = this.posZ - objetivo.posZ;
+        double dist = Math.sqrt(dx * dx + dz * dz);
+        if (dist > 0.01D) {
+            // Movimiento lateral + pequeno retroceso tactico estilo Guard Villagers
+            double perpX = (-dz / dist) * direccionStrafe * 0.42D;
+            double perpZ = (dx / dist) * direccionStrafe * 0.42D;
+            double backX = (dx / dist) * 0.25D;
+            double backZ = (dz / dist) * 0.25D;
+            this.motionX += perpX + backX;
+            this.motionZ += perpZ + backZ;
+            this.velocityChanged = true;
+            direccionStrafe = -direccionStrafe;
+            cooldownEsquive = 18;
+        }
     }
 
     @Override
@@ -194,11 +256,45 @@ public class EntitySeguidor extends EntityCreature {
             yendoADormirPorCuracion = false;
             yendoADormirPorDueno = false;
         }
+
+        // Bloqueo y esquive con escudo frente a ataques bloqueables
+        if (tieneEscudoEquipado() && !source.isUnblockable() && amount > 0.0F) {
+            Entity atacante = source.getTrueSource();
+            boolean puedeBloquear = true;
+            if (atacante != null) {
+                Vec3d mirada = this.getLook(1.0F);
+                Vec3d dirAtacante = new Vec3d(atacante.posX - this.posX, 0.0D, atacante.posZ - this.posZ).normalize();
+                double dot = mirada.x * dirAtacante.x + mirada.z * dirAtacante.z;
+                // Si el ataque viene por la espalda y no estaba ya en guardia, 35% de probabilidad de girar a tiempo
+                if (dot < -0.3D && !estaBloqueando() && this.rand.nextFloat() > 0.35F) {
+                    puedeBloquear = false;
+                }
+            }
+
+            if (puedeBloquear) {
+                setBloqueando(true);
+                ticksBloqueo = 25;
+                this.world.playSound(null, this.posX, this.posY, this.posZ, SoundEvents.ITEM_SHIELD_BLOCK, SoundCategory.NEUTRAL, 1.0F, 0.85F + this.rand.nextFloat() * 0.3F);
+                ItemStack escudo = getEscudoEquipado();
+                if (!escudo.isEmpty()) {
+                    escudo.damageItem(Math.max(1, (int) amount), this);
+                }
+                if (atacante instanceof EntityLivingBase) {
+                    ((EntityLivingBase) atacante).knockBack(this, 0.45F, this.posX - atacante.posX, this.posZ - atacante.posZ);
+                    ejecutarPasoEsquive(atacante);
+                } else if (source.getImmediateSource() instanceof EntityArrow) {
+                    source.getImmediateSource().setDead();
+                }
+                return false;
+            }
+        }
+
         if (this.getHealth() - amount <= 1.0F) {
             this.setHealth(1.0F);
             this.dataManager.set(RECUPERANDO, true);
             this.setAttackTarget(null);
             this.getNavigator().clearPath();
+            setBloqueando(false);
             EntityPlayer dueno = getDueno();
             if (dueno != null && !world.isRemote) {
                 dueno.sendMessage(new TextComponentString(this.getCustomNameTag() + " llego a 1 de vida y se esta regenerando progresivamente."));
@@ -235,6 +331,38 @@ public class EntitySeguidor extends EntityCreature {
 
         sincronizarEquipoVisible();
         BaublesScanner.actualizarEfectosBaubles(this);
+
+        if (cooldownEsquive > 0) cooldownEsquive--;
+        if (ticksBloqueo > 0) {
+            ticksBloqueo--;
+            if (ticksBloqueo == 0 && this.getAttackTarget() == null) {
+                setBloqueando(false);
+            }
+        }
+
+        // Guardia tactica con escudo frente a enemigos cercanos o flechas entrantes
+        if (tieneEscudoEquipado() && !estaRecuperando() && !estaDurmiendo() && getModo() != 1) {
+            EntityLivingBase objetivo = this.getAttackTarget();
+            List<EntityArrow> flechas = this.world.getEntitiesWithinAABB(EntityArrow.class, this.getEntityBoundingBox().grow(5.0D));
+            boolean flechaCerca = false;
+            for (EntityArrow f : flechas) {
+                if (!f.inGround && f.shootingEntity != this) {
+                    flechaCerca = true;
+                    break;
+                }
+            }
+            if (flechaCerca || (objetivo != null && this.getDistanceSq(objetivo) < 12.0D && this.hurtTime > 0)) {
+                setBloqueando(true);
+                ticksBloqueo = 15;
+                if (objetivo != null && cooldownEsquive == 0 && this.getDistanceSq(objetivo) < 9.0D) {
+                    ejecutarPasoEsquive(objetivo);
+                }
+            } else if (objetivo == null && ticksBloqueo <= 0) {
+                setBloqueando(false);
+            }
+        } else {
+            setBloqueando(false);
+        }
 
         if (estaRecuperando()) {
             this.setAttackTarget(null);
@@ -502,6 +630,7 @@ public class EntitySeguidor extends EntityCreature {
         }
         this.puntoBase = this.getPosition();
         this.objetivoBloque = null;
+        this.progresoPicado = 0;
         setModo(4);
         player.sendMessage(new TextComponentString(this.getCustomNameTag() + ": Escaneando minerales cercanos y en 100x100..."));
     }
@@ -513,9 +642,24 @@ public class EntitySeguidor extends EntityCreature {
         }
         this.puntoBase = this.getPosition();
         this.objetivoBloque = null;
+        this.progresoPicado = 0;
         setModo(5);
-        String extra = ModBlockScanner.isFallingTreeLoaded() ? " (usando FallingTree)" : "";
+        String extra = ModBlockScanner.isFallingTreeLoaded() ? " (usando FallingTree solo en troncos)" : "";
         player.sendMessage(new TextComponentString(this.getCustomNameTag() + ": Buscando arboles naturales para talar" + extra + "..."));
+    }
+
+    private void mostrarAnimacionPicadoBloque(BlockPos pos) {
+        this.getLookHelper().setLookPosition(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D, 30.0F, 30.0F);
+        this.swingArm(EnumHand.MAIN_HAND);
+        IBlockState st = world.getBlockState(pos);
+        if (this.world instanceof WorldServer && !world.isAirBlock(pos)) {
+            ((WorldServer) this.world).spawnParticle(
+                EnumParticleTypes.BLOCK_CRACK,
+                pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D,
+                4, 0.25D, 0.25D, 0.25D, 0.05D,
+                Block.getStateId(st)
+            );
+        }
     }
 
     private void ejecutarMineria() {
@@ -532,6 +676,7 @@ public class EntitySeguidor extends EntityCreature {
         }
 
         if (objetivoBloque == null || !ModBlockScanner.esMineral(world, objetivoBloque)) {
+            progresoPicado = 0;
             objetivoBloque = buscarBloqueExactoCercano(true, 6);
             if (objetivoBloque == null) {
                 objetivoBloque = buscarBloqueCercano(true, 50);
@@ -547,12 +692,18 @@ public class EntitySeguidor extends EntityCreature {
         if (this.getDistanceSq(objetivoBloque) > 20.0D) {
             this.getNavigator().tryMoveToXYZ(objetivoBloque.getX() + 0.5D, objetivoBloque.getY(), objetivoBloque.getZ() + 0.5D, 1.2D);
         } else {
-            this.getLookHelper().setLookPosition(objetivoBloque.getX() + 0.5D, objetivoBloque.getY() + 0.5D, objetivoBloque.getZ() + 0.5D, 30.0F, 30.0F);
-            this.swingArm(EnumHand.MAIN_HAND);
-            world.destroyBlock(objetivoBloque, true);
-            equipo.getStackInSlot(4).damageItem(1, this);
-            objetivoBloque = null;
-            cooldownTrabajo = 10;
+            this.getNavigator().clearPath();
+            progresoPicado++;
+            if (progresoPicado % 4 == 1) {
+                mostrarAnimacionPicadoBloque(objetivoBloque);
+            }
+            if (progresoPicado >= 12) {
+                world.destroyBlock(objetivoBloque, true);
+                equipo.getStackInSlot(4).damageItem(1, this);
+                objetivoBloque = null;
+                progresoPicado = 0;
+                cooldownTrabajo = 6;
+            }
         }
     }
 
@@ -570,6 +721,7 @@ public class EntitySeguidor extends EntityCreature {
         }
 
         if (objetivoBloque == null || !ModBlockScanner.esArbolReal(world, objetivoBloque)) {
+            progresoPicado = 0;
             objetivoBloque = buscarBloqueCercano(false, 35);
             if (objetivoBloque == null) {
                 EntityPlayer dueno = getDueno();
@@ -582,34 +734,43 @@ public class EntitySeguidor extends EntityCreature {
         if (this.getDistanceSq(objetivoBloque) > 16.0D) {
             this.getNavigator().tryMoveToXYZ(objetivoBloque.getX() + 0.5D, objetivoBloque.getY(), objetivoBloque.getZ() + 0.5D, 1.2D);
         } else {
-            this.getLookHelper().setLookPosition(objetivoBloque.getX() + 0.5D, objetivoBloque.getY() + 0.5D, objetivoBloque.getZ() + 0.5D, 30.0F, 30.0F);
-            this.swingArm(EnumHand.MAIN_HAND);
-            if (ModBlockScanner.isFallingTreeLoaded()) {
-                talarArbolCompleto(objetivoBloque);
-            } else {
-                world.destroyBlock(objetivoBloque, true);
-                equipo.getStackInSlot(4).damageItem(1, this);
+            this.getNavigator().clearPath();
+            progresoPicado++;
+            if (progresoPicado % 4 == 1) {
+                mostrarAnimacionPicadoBloque(objetivoBloque);
             }
-            objetivoBloque = null;
-            cooldownTrabajo = 12;
+            if (progresoPicado >= 12) {
+                if (ModBlockScanner.isFallingTreeLoaded()) {
+                    talarSoloTroncosArbol(objetivoBloque);
+                } else {
+                    if (ModBlockScanner.esTroncoNatural(world, objetivoBloque)) {
+                        world.destroyBlock(objetivoBloque, true);
+                        equipo.getStackInSlot(4).damageItem(1, this);
+                    }
+                }
+                objetivoBloque = null;
+                progresoPicado = 0;
+                cooldownTrabajo = 8;
+            }
         }
     }
 
-    private void talarArbolCompleto(BlockPos inicio) {
+    // Tala estilo FallingTree destruyendo exclusivamente los troncos conectados del arbol (sin tocar hojas)
+    private void talarSoloTroncosArbol(BlockPos inicio) {
         Queue<BlockPos> cola = new LinkedList<BlockPos>();
         Set<BlockPos> visitados = new HashSet<BlockPos>();
         cola.add(inicio);
         visitados.add(inicio);
         int talados = 0;
 
-        while (!cola.isEmpty() && talados < 120) {
+        while (!cola.isEmpty() && talados < 150) {
             BlockPos actual = cola.poll();
             if (ModBlockScanner.esTroncoNatural(world, actual)) {
                 world.destroyBlock(actual, true);
                 equipo.getStackInSlot(4).damageItem(1, this);
                 talados++;
                 for (int dx = -1; dx <= 1; dx++) {
-                    for (int dy = 0; dy <= 1; dy++) {
+                    for (int dy = -1; dy <= 1; dy++) {
                         for (int dz = -1; dz <= 1; dz++) {
                             BlockPos vecino = actual.add(dx, dy, dz);
                             if (!visitados.contains(vecino) && ModBlockScanner.esTroncoNatural(world, vecino)) {
