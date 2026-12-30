@@ -8,7 +8,6 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.common.util.Constants;
-import net.minecraftforge.common.util.INBTSerializable;
 import net.minecraftforge.items.CapabilityItemHandler;
 import net.minecraftforge.items.IItemHandler;
 import java.util.ArrayList;
@@ -42,7 +41,6 @@ public class UsefulBackpacksScanner {
 
     public static ItemStack guardarEnMochilasUseful(EntitySeguidor seg, ItemStack stack) {
         if (stack.isEmpty()) return ItemStack.EMPTY;
-
         ItemStack restante = stack.copy();
 
         restante = buscarYGuardarEnInventario(seg.baublesInv, restante);
@@ -66,9 +64,7 @@ public class UsefulBackpacksScanner {
             if (esMochilaUseful(itemMochila)) {
                 rem = insertarEnUnaMochila(itemMochila, rem);
                 inv.markDirty();
-                if (rem.isEmpty()) {
-                    return ItemStack.EMPTY;
-                }
+                if (rem.isEmpty()) return ItemStack.EMPTY;
             }
         }
         return rem;
@@ -86,7 +82,6 @@ public class UsefulBackpacksScanner {
                 return comida;
             }
         }
-
         return extraerComidaDeInventario(seg.mochila);
     }
 
@@ -104,7 +99,6 @@ public class UsefulBackpacksScanner {
         return ItemStack.EMPTY;
     }
 
-    @SuppressWarnings("unchecked")
     private static ItemStack extraerComidaDeUnaMochila(ItemStack backpack) {
         if (backpack.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null)) {
             IItemHandler handler = backpack.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null);
@@ -112,29 +106,33 @@ public class UsefulBackpacksScanner {
                 for (int slot = 0; slot < handler.getSlots(); slot++) {
                     ItemStack st = handler.getStackInSlot(slot);
                     if (!st.isEmpty() && st.getItem() instanceof ItemFood) {
-                        ItemStack extraido = handler.extractItem(slot, 1, false);
-                        sincronizarCapabilityConNBT(backpack, handler);
-                        return extraido;
+                        ItemStack ext = handler.extractItem(slot, 1, false);
+                        escribirHandlerEnNBTUseful(backpack, handler);
+                        return ext;
                     }
                 }
+            }
+        }
+        int maxSlots = obtenerCapacidadMochila(backpack);
+        ItemStack[] slots = leerSlotsNBT(backpack, maxSlots);
+        for (int s = 0; s < maxSlots; s++) {
+            if (!slots[s].isEmpty() && slots[s].getItem() instanceof ItemFood) {
+                ItemStack ext = slots[s].splitStack(1);
+                if (slots[s].isEmpty()) slots[s] = ItemStack.EMPTY;
+                escribirSlotsNBT(backpack, slots);
+                return ext;
             }
         }
         return ItemStack.EMPTY;
     }
 
-    @SuppressWarnings("unchecked")
-    private static void sincronizarCapabilityConNBT(ItemStack backpack, IItemHandler handler) {
-        if (handler instanceof INBTSerializable) {
-            NBTTagCompound root = backpack.getTagCompound();
-            if (root == null) {
-                root = new NBTTagCompound();
-                backpack.setTagCompound(root);
-            }
-            net.minecraft.nbt.NBTBase nbt = ((INBTSerializable<net.minecraft.nbt.NBTBase>) handler).serializeNBT();
-            if (nbt instanceof NBTTagCompound) {
-                root.setTag("Inventory", (NBTTagCompound) nbt);
-            }
+    private static void escribirHandlerEnNBTUseful(ItemStack backpack, IItemHandler handler) {
+        int maxSlots = handler.getSlots();
+        ItemStack[] slots = new ItemStack[maxSlots];
+        for (int i = 0; i < maxSlots; i++) {
+            slots[i] = handler.getStackInSlot(i);
         }
+        escribirSlotsNBT(backpack, slots);
     }
 
     private static ItemStack insertarEnUnaMochila(ItemStack backpack, ItemStack stackToInsert) {
@@ -146,40 +144,15 @@ public class UsefulBackpacksScanner {
                     rem = handler.insertItem(slot, rem, false);
                     if (rem.isEmpty()) break;
                 }
-                sincronizarCapabilityConNBT(backpack, handler);
+                escribirHandlerEnNBTUseful(backpack, handler);
                 return rem;
             }
         }
 
-        NBTTagCompound root = backpack.getTagCompound();
-        if (root == null) {
-            root = new NBTTagCompound();
-            backpack.setTagCompound(root);
-        }
-
-        NBTTagCompound invTag = root.hasKey("Inventory", Constants.NBT.TAG_COMPOUND)
-                ? root.getCompoundTag("Inventory")
-                : new NBTTagCompound();
-
         int maxSlots = obtenerCapacidadMochila(backpack);
-        invTag.setInteger("Size", maxSlots);
-
-        NBTTagList itemsList = invTag.hasKey("Items", Constants.NBT.TAG_LIST)
-                ? invTag.getTagList("Items", Constants.NBT.TAG_COMPOUND)
-                : new NBTTagList();
-
-        ItemStack[] slots = new ItemStack[maxSlots];
-        for (int s = 0; s < maxSlots; s++) slots[s] = ItemStack.EMPTY;
-
-        for (int j = 0; j < itemsList.tagCount(); j++) {
-            NBTTagCompound itemTag = itemsList.getCompoundTagAt(j);
-            int slot = itemTag.getInteger("Slot");
-            if (slot >= 0 && slot < maxSlots) {
-                slots[slot] = new ItemStack(itemTag);
-            }
-        }
-
+        ItemStack[] slots = leerSlotsNBT(backpack, maxSlots);
         ItemStack rem = stackToInsert.copy();
+
         for (int s = 0; s < maxSlots; s++) {
             if (!slots[s].isEmpty() && slots[s].isItemEqual(rem) && ItemStack.areItemStackTagsEqual(slots[s], rem)) {
                 int space = slots[s].getMaxStackSize() - slots[s].getCount();
@@ -202,50 +175,70 @@ public class UsefulBackpacksScanner {
             }
         }
 
-        NBTTagList newList = new NBTTagList();
-        for (int s = 0; s < maxSlots; s++) {
+        escribirSlotsNBT(backpack, slots);
+        return rem;
+    }
+
+    private static ItemStack[] leerSlotsNBT(ItemStack backpack, int maxSlots) {
+        ItemStack[] slots = new ItemStack[maxSlots];
+        for (int s = 0; s < maxSlots; s++) slots[s] = ItemStack.EMPTY;
+        NBTTagCompound root = backpack.getTagCompound();
+        if (root == null) return slots;
+
+        NBTTagList list = null;
+        if (root.hasKey("Inventory", Constants.NBT.TAG_COMPOUND)) {
+            NBTTagCompound inv = root.getCompoundTag("Inventory");
+            if (inv.hasKey("Items", Constants.NBT.TAG_LIST)) {
+                list = inv.getTagList("Items", Constants.NBT.TAG_COMPOUND);
+            }
+        } else if (root.hasKey("Items", Constants.NBT.TAG_LIST)) {
+            list = root.getTagList("Items", Constants.NBT.TAG_COMPOUND);
+        }
+
+        if (list != null) {
+            for (int j = 0; j < list.tagCount(); j++) {
+                NBTTagCompound itemTag = list.getCompoundTagAt(j);
+                int slot = itemTag.hasKey("Slot", Constants.NBT.TAG_INT) ? itemTag.getInteger("Slot") : (itemTag.getByte("Slot") & 255);
+                if (slot >= 0 && slot < maxSlots) {
+                    slots[slot] = new ItemStack(itemTag);
+                }
+            }
+        }
+        return slots;
+    }
+
+    private static void escribirSlotsNBT(ItemStack backpack, ItemStack[] slots) {
+        NBTTagCompound root = backpack.getTagCompound();
+        if (root == null) {
+            root = new NBTTagCompound();
+            backpack.setTagCompound(root);
+        }
+        NBTTagList list = new NBTTagList();
+        for (int s = 0; s < slots.length; s++) {
             if (!slots[s].isEmpty()) {
                 NBTTagCompound itemTag = new NBTTagCompound();
                 itemTag.setInteger("Slot", s);
+                itemTag.setByte("slot", (byte) s);
                 slots[s].writeToNBT(itemTag);
-                newList.appendTag(itemTag);
+                list.appendTag(itemTag);
             }
         }
-        invTag.setTag("Items", newList);
+        NBTTagCompound invTag = root.hasKey("Inventory", Constants.NBT.TAG_COMPOUND)
+                ? root.getCompoundTag("Inventory")
+                : new NBTTagCompound();
+        invTag.setInteger("Size", slots.length);
+        invTag.setTag("Items", list);
         root.setTag("Inventory", invTag);
-
-        return rem;
+        root.setTag("Items", list.copy());
     }
 
     public static List<ItemStack> obtenerContenidoMochila(ItemStack backpack) {
         List<ItemStack> lista = new ArrayList<ItemStack>();
         if (!esMochilaUseful(backpack)) return lista;
-
-        if (backpack.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null)) {
-            IItemHandler handler = backpack.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null);
-            if (handler != null) {
-                for (int i = 0; i < handler.getSlots(); i++) {
-                    ItemStack st = handler.getStackInSlot(i);
-                    if (!st.isEmpty()) {
-                        lista.add(st.copy());
-                    }
-                }
-                if (!lista.isEmpty()) return lista;
-            }
-        }
-
-        NBTTagCompound root = backpack.getTagCompound();
-        if (root != null && root.hasKey("Inventory", Constants.NBT.TAG_COMPOUND)) {
-            NBTTagCompound invTag = root.getCompoundTag("Inventory");
-            if (invTag.hasKey("Items", Constants.NBT.TAG_LIST)) {
-                NBTTagList itemsList = invTag.getTagList("Items", Constants.NBT.TAG_COMPOUND);
-                for (int j = 0; j < itemsList.tagCount(); j++) {
-                    ItemStack st = new ItemStack(itemsList.getCompoundTagAt(j));
-                    if (!st.isEmpty()) {
-                        lista.add(st);
-                    }
-                }
-            }
+        int maxSlots = obtenerCapacidadMochila(backpack);
+        ItemStack[] slots = leerSlotsNBT(backpack, maxSlots);
+        for (ItemStack st : slots) {
+            if (!st.isEmpty()) lista.add(st);
         }
         return lista;
     }
