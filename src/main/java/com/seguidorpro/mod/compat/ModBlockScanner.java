@@ -1,6 +1,11 @@
 package com.seguidorpro.mod.compat;
 
-import net.minecraft.block.*;
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockDoor;
+import net.minecraft.block.BlockLeaves;
+import net.minecraft.block.BlockLog;
+import net.minecraft.block.BlockOre;
+import net.minecraft.block.BlockPlanks;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
@@ -10,105 +15,109 @@ import net.minecraftforge.fml.common.Loader;
 import net.minecraftforge.oredict.OreDictionary;
 
 public class ModBlockScanner {
+
     public static boolean isFallingTreeLoaded() {
         return Loader.isModLoaded("falling_tree") || Loader.isModLoaded("fallingtree");
     }
 
     public static boolean esMineral(World world, BlockPos pos) {
-        if (world == null || pos == null || world.isAirBlock(pos)) return false;
+        if (world == null || pos == null) return false;
         IBlockState state = world.getBlockState(pos);
         Block block = state.getBlock();
-        if (block instanceof BlockOre || block instanceof BlockRedstoneOre) return true;
+        if (block.isAir(state, world, pos)) return false;
+        if (block instanceof BlockOre) return true;
+
         ResourceLocation reg = block.getRegistryName();
         if (reg != null) {
-            String path = reg.getPath().toLowerCase();
-            if (path.contains("ore") && !path.contains("core") && !path.contains("store")) return true;
+            String path = reg.getResourcePath().toLowerCase();
+            if (path.contains("ore") || path.contains("mena") || path.contains("mineral")) {
+                return true;
+            }
         }
+
         try {
             ItemStack stack = new ItemStack(block, 1, block.getMetaFromState(state));
             if (!stack.isEmpty()) {
-                for (int id : OreDictionary.getOreIDs(stack)) {
+                int[] ids = OreDictionary.getOreIDs(stack);
+                for (int id : ids) {
                     String name = OreDictionary.getOreName(id);
-                    if (name != null && name.startsWith("ore")) return true;
+                    if (name != null && name.startsWith("ore")) {
+                        return true;
+                    }
                 }
             }
         } catch (Exception ignored) {}
+
         return false;
     }
 
     public static boolean esTroncoNatural(World world, BlockPos pos) {
-        if (world == null || pos == null || world.isAirBlock(pos)) return false;
+        if (world == null || pos == null) return false;
         IBlockState state = world.getBlockState(pos);
         Block block = state.getBlock();
-        if (block instanceof BlockLeaves) return false;
+        if (block.isAir(state, world, pos)) return false;
+        if (block instanceof BlockLeaves || block instanceof BlockPlanks || block instanceof BlockDoor) return false;
+
         if (block instanceof BlockLog || block.isWood(world, pos)) {
-            return !tieneConstruccionCerca(world, pos);
+            return true;
         }
+
         ResourceLocation reg = block.getRegistryName();
         if (reg != null) {
-            String path = reg.getPath().toLowerCase();
-            if ((path.contains("log") || path.contains("wood")) && !path.contains("plank") && !path.contains("slab") && !path.contains("stair") && !path.contains("door") && !path.contains("fence")) {
-                return !tieneConstruccionCerca(world, pos);
+            String path = reg.getResourcePath().toLowerCase();
+            if ((path.contains("log") || path.contains("wood") || path.contains("trunk") || path.contains("tronco"))
+                    && !path.contains("plank") && !path.contains("door") && !path.contains("slab")
+                    && !path.contains("stair") && !path.contains("fence") && !path.contains("leaves")) {
+                return true;
             }
         }
         return false;
     }
 
-    private static boolean tieneConstruccionCerca(World world, BlockPos pos) {
-        for (int dx = -2; dx <= 2; dx++) {
-            for (int dy = -1; dy <= 2; dy++) {
-                for (int dz = -2; dz <= 2; dz++) {
-                    Block b = world.getBlockState(pos.add(dx, dy, dz)).getBlock();
-                    if (b instanceof BlockPlanks || b instanceof BlockDoor || b instanceof BlockGlass || b instanceof BlockBed || b instanceof BlockChest) {
-                        return true;
-                    }
-                }
-            }
-        }
-        return false;
+    public static boolean esHojaNatural(World world, BlockPos pos) {
+        if (world == null || pos == null) return false;
+        IBlockState state = world.getBlockState(pos);
+        Block block = state.getBlock();
+        if (block instanceof BlockLeaves || block.isLeaves(state, world, pos)) return true;
+        ResourceLocation reg = block.getRegistryName();
+        return reg != null && reg.getResourcePath().toLowerCase().contains("leaves");
+    }
+
+    public static boolean esParteDeArbol(World world, BlockPos pos) {
+        return esTroncoNatural(world, pos) || esHojaNatural(world, pos);
     }
 
     public static boolean esArbolReal(World world, BlockPos pos) {
         if (!esTroncoNatural(world, pos)) return false;
-        BlockPos p = pos;
-        for (int i = 0; i < 30; i++) {
-            BlockPos arriba = p.up();
-            if (esTroncoNatural(world, arriba)) {
-                p = arriba;
-            } else {
-                break;
-            }
-        }
-        for (int dx = -2; dx <= 2; dx++) {
-            for (int dy = 0; dy <= 3; dy++) {
-                for (int dz = -2; dz <= 2; dz++) {
-                    Block b = world.getBlockState(p.add(dx, dy, dz)).getBlock();
-                    if (b instanceof BlockLeaves || b.isLeaves(world.getBlockState(p.add(dx, dy, dz)), world, p.add(dx, dy, dz))) {
-                        return true;
+
+        boolean tieneHojas = false;
+        int construccionCerca = 0;
+
+        for (int dx = -3; dx <= 3; dx++) {
+            for (int dy = -2; dy <= 14; dy++) {
+                for (int dz = -3; dz <= 3; dz++) {
+                    BlockPos check = pos.add(dx, dy, dz);
+                    IBlockState st = world.getBlockState(check);
+                    Block b = st.getBlock();
+                    if (esHojaNatural(world, check)) {
+                        tieneHojas = true;
+                    }
+                    if (b instanceof BlockPlanks || b instanceof BlockDoor) {
+                        construccionCerca++;
                     }
                 }
             }
         }
-        return false;
+
+        return tieneHojas && construccionCerca <= 1;
     }
 
     public static BlockPos obtenerTroncoBase(World world, BlockPos pos) {
+        if (world == null || pos == null) return pos;
         BlockPos actual = pos;
-        for (int i = 0; i < 35; i++) {
-            BlockPos abajo = actual.down();
-            if (esTroncoNatural(world, abajo)) {
-                actual = abajo;
-            } else {
-                break;
-            }
+        while (actual.getY() > 1 && esTroncoNatural(world, actual.down())) {
+            actual = actual.down();
         }
         return actual;
-    }
-
-    public static boolean esParteDeArbol(World world, BlockPos pos) {
-        if (world == null || pos == null || world.isAirBlock(pos)) return false;
-        IBlockState state = world.getBlockState(pos);
-        Block b = state.getBlock();
-        return esTroncoNatural(world, pos) || b instanceof BlockLeaves || b.isLeaves(state, world, pos);
     }
 }
