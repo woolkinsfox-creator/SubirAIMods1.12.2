@@ -5,150 +5,128 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
-import java.util.HashMap;
-import java.util.Map;
-
 public class LangHelper {
 
-    private static final Map<String, String> ES = new HashMap<String, String>();
-    private static final Map<String, String> EN = new HashMap<String, String>();
-    private static final Map<String, String> PT = new HashMap<String, String>();
-    private static final Map<String, String> JA = new HashMap<String, String>();
-
-    static {
-        ES.put("item_invocador", "Invocador de Seguidor (5 Usos)");
-        ES.put("gui_hire_title", "¿Contratar este seguidor?");
-        ES.put("gui_hire_yes", "Contratar");
-        ES.put("gui_hire_no", "No");
-        ES.put("not_yours", "%s: Este seguidor pertenece a otro jugador.");
-        ES.put("mode_follow", "%s: Seguirte");
-        ES.put("mode_stay", "%s: Quieto");
-        ES.put("mode_patrol", "%s: Patrullar");
-        ES.put("ko", "%s ha caido y se esta regenerando...");
-        ES.put("recovered", "%s se ha recuperado por completo.");
-        ES.put("give_food", "%s: Toma algo de comida.");
-        ES.put("no_food_sleep", "%s: No tengo comida, voy a dormir para curarme.");
-        ES.put("no_pickaxe", "%s: No tengo pico.");
-        ES.put("mining_start", "%s: Escaneando minerales en 100x100...");
-        ES.put("mining_done", "%s: No encontre mas minerales en el rango.");
-        ES.put("no_axe", "%s: No tengo hacha.");
-        ES.put("chopping_start", "%s: Buscando arboles para talar...");
-        ES.put("no_more_trees", "%s: No encontre mas arboles cercanos.");
-        ES.put("using_backpack", "%s: Inventario lleno, guardando en mochila.");
-        ES.put("all_backpacks_full", "%s: Todas mis mochilas estan llenas.");
-        ES.put("all_full", "%s: Tengo el inventario y mochilas llenos.");
-        ES.put("home_set", "%s: Hogar asignado en la cama.");
-        ES.put("no_home", "%s: No encontre ninguna cama libre dentro de una habitacion con puerta.");
-        ES.put("level_up", "%s subio al nivel %s.");
-        ES.put("tamed_wolf", "%s ha domesticado un lobo guardian.");
-
-        EN.put("item_invocador", "Follower Summoner (5 Uses)");
-        EN.put("gui_hire_title", "Hire this follower?");
-        EN.put("gui_hire_yes", "Hire");
-        EN.put("gui_hire_no", "No");
-        EN.put("not_yours", "%s: This follower belongs to another player.");
-        EN.put("mode_follow", "%s: Following you");
-        EN.put("mode_stay", "%s: Staying put");
-        EN.put("mode_patrol", "%s: Patrolling");
-        EN.put("ko", "%s has fallen and is regenerating...");
-        EN.put("recovered", "%s has fully recovered.");
-        EN.put("give_food", "%s: Here, take some food.");
-        EN.put("no_food_sleep", "%s: I have no food, going to sleep to heal.");
-        EN.put("no_pickaxe", "%s: I have no pickaxe.");
-        EN.put("mining_start", "%s: Scanning ores in 100x100...");
-        EN.put("mining_done", "%s: No more ores found in range.");
-        EN.put("no_axe", "%s: I have no axe.");
-        EN.put("chopping_start", "%s: Looking for trees to chop...");
-        EN.put("no_more_trees", "%s: No more trees found nearby.");
-        EN.put("using_backpack", "%s: Inventory full, storing in backpack.");
-        EN.put("all_backpacks_full", "%s: All my backpacks are full.");
-        EN.put("all_full", "%s: My inventory and backpacks are full.");
-        EN.put("home_set", "%s: Home set at the bed.");
-        EN.put("no_home", "%s: No free bed found inside a closed room.");
-        EN.put("level_up", "%s reached level %s.");
-        EN.put("tamed_wolf", "%s tamed a guard wolf.");
-
-        PT.put("item_invocador", "Invocador de Seguidor (5 Usos)");
-        PT.put("gui_hire_title", "Contratar este seguidor?");
-        PT.put("gui_hire_yes", "Contratar");
-        PT.put("gui_hire_no", "Nao");
-        PT.put("not_yours", "%s: Este seguidor pertence a outro jogador.");
-        PT.put("mode_follow", "%s: Seguindo voce");
-        PT.put("mode_stay", "%s: Parado");
-        PT.put("mode_patrol", "%s: Patrulhando");
-        PT.put("ko", "%s caiu e esta se regenerando...");
-        PT.put("recovered", "%s se recuperou completamente.");
-        PT.put("give_food", "%s: Pegue um pouco de comida.");
-        PT.put("no_food_sleep", "%s: Sem comida, vou dormir para me curar.");
-        PT.put("no_pickaxe", "%s: Nao tenho picareta.");
-        PT.put("mining_start", "%s: Procurando minerios em 100x100...");
-        PT.put("mining_done", "%s: Nao encontrei mais minerios.");
-        PT.put("no_axe", "%s: Nao tenho machado.");
-        PT.put("chopping_start", "%s: Procurando arvores para cortar...");
-        PT.put("no_more_trees", "%s: Nao encontrei mais arvores.");
-        PT.put("using_backpack", "%s: Inventario cheio, guardando na mochila.");
-        PT.put("all_backpacks_full", "%s: Todas as mochilas estao cheias.");
-        PT.put("all_full", "%s: Inventario e mochilas cheios.");
-        PT.put("home_set", "%s: Casa definida na cama.");
-        PT.put("no_home", "%s: Nenhuma cama livre encontrada.");
-        PT.put("level_up", "%s subiu para o nivel %s.");
-        PT.put("tamed_wolf", "%s domesticou um lobo guardiao.");
-
-        JA.put("item_invocador", "フォロワー召喚器 (5回使用)");
-        JA.put("gui_hire_title", "このフォロワーを雇いますか？");
-        JA.put("gui_hire_yes", "雇う");
-        JA.put("gui_hire_no", "いいえ");
-        JA.put("not_yours", "%s: このフォロワーは他のプレイヤーのものです。");
-        JA.put("mode_follow", "%s: 追従モード");
-        JA.put("mode_stay", "%s: 待機モード");
-        JA.put("mode_patrol", "%s: 巡回モード");
-        JA.put("ko", "%s は倒れ、回復中です...");
-        JA.put("recovered", "%s は完全に回復しました。");
-        JA.put("give_food", "%s: 食べ物をどうぞ。");
-        JA.put("no_food_sleep", "%s: 食料がないため寝て回復します。");
-        JA.put("no_pickaxe", "%s: ツルハシがありません。");
-        JA.put("mining_start", "%s: 100x100範囲の鉱石を探索中...");
-        JA.put("mining_done", "%s: 範囲内に鉱石が見つかりませんでした。");
-        JA.put("no_axe", "%s: 斧がありません。");
-        JA.put("chopping_start", "%s: 伐採する木を探しています...");
-        JA.put("no_more_trees", "%s: 近くに木が見つかりませんでした。");
-        JA.put("using_backpack", "%s: インベントリ満杯、バックパックに収納します。");
-        JA.put("all_backpacks_full", "%s: すべてのバックパックがいっぱいです。");
-        JA.put("all_full", "%s: インベントリとバックパックがいっぱいです。");
-        JA.put("home_set", "%s: ベッドを自宅に設定しました。");
-        JA.put("no_home", "%s: ドア付きの部屋に空きベッドが見つかりません。");
-        JA.put("level_up", "%s はレベル %s に上がりました。");
-        JA.put("tamed_wolf", "%s は番犬を手なずけました。");
+    @SideOnly(Side.CLIENT)
+    public static String getClientLang() {
+        try {
+            if (Minecraft.getMinecraft() != null && Minecraft.getMinecraft().getLanguageManager() != null
+                    && Minecraft.getMinecraft().getLanguageManager().getCurrentLanguage() != null) {
+                return Minecraft.getMinecraft().getLanguageManager().getCurrentLanguage().getLanguageCode();
+            }
+        } catch (Throwable ignored) {}
+        return "es_es";
     }
 
     public static String getLang(EntityPlayer player) {
-        return "es";
+        return "es_es";
     }
 
-    @SideOnly(Side.CLIENT)
-    public static String tr(String key, Object... args) {
-        String code = "es";
-        try {
-            if (Minecraft.getMinecraft().gameSettings != null && Minecraft.getMinecraft().gameSettings.language != null) {
-                code = Minecraft.getMinecraft().gameSettings.language.toLowerCase();
+    public static String tr(String key) {
+        return msg(getClientLang(), key);
+    }
+
+    public static String msg(String lang, String key, Object... args) {
+        String l = lang == null ? "es" : lang.toLowerCase();
+        String base = obtenerTexto(l, key);
+        if (args != null && args.length > 0) {
+            try {
+                return String.format(base, args);
+            } catch (Exception e) {
+                return base;
             }
-        } catch (Throwable ignored) {}
-        return msg(code, key, args);
+        }
+        return base;
     }
 
-    public static String msg(String langCode, String key, Object... args) {
-        Map<String, String> map = ES;
-        if (langCode != null) {
-            String l = langCode.toLowerCase();
-            if (l.startsWith("en")) map = EN;
-            else if (l.startsWith("pt")) map = PT;
-            else if (l.startsWith("ja")) map = JA;
+    private static String obtenerTexto(String l, String key) {
+        if (l.startsWith("en")) {
+            if ("item_invocador".equals(key)) return "Follower Summoner";
+            if ("gui.hire_title".equals(key)) return "Hire this follower?";
+            if ("gui.hire".equals(key)) return "Hire";
+            if ("gui.no".equals(key)) return "No";
+            if ("not_yours".equals(key)) return "This follower belongs to another player.";
+            if ("mode_follow".equals(key)) return "%s: Following you";
+            if ("mode_stay".equals(key)) return "%s: Staying still";
+            if ("mode_patrol".equals(key)) return "%s: Patrolling";
+            if ("no_pickaxe".equals(key)) return "%s: I don't have a pickaxe.";
+            if ("no_axe".equals(key)) return "%s: I don't have an axe.";
+            if ("mining_start".equals(key)) return "%s: Scanning ores in 100x100...";
+            if ("mining_done".equals(key)) return "%s: No more ores found in 100x100 range.";
+            if ("no_more_ores".equals(key)) return "%s: No more ores found in 100x100 range.";
+            if ("chopping_start".equals(key)) return "%s: Looking for trees to chop...";
+            if ("chopping_done".equals(key)) return "%s: No more nearby trees found.";
+            if ("no_more_trees".equals(key)) return "%s: No more nearby trees found.";
+            if ("home_set".equals(key)) return "%s: Home set at bed (%d, %d, %d).";
+            if ("no_bed".equals(key)) return "%s: No free bed found inside a room with a door.";
+            if ("using_backpack".equals(key)) return "%s: My inventory is full, using my backpack.";
+            if ("all_backpacks_full".equals(key)) return "%s: My inventory and all my backpacks are full!";
+            if ("all_full".equals(key)) return "%s: My inventory and all my backpacks are full!";
+            if ("gave_food".equals(key)) return "%s: You looked hungry, take some food!";
+            if ("no_food_sleep".equals(key)) return "%s: I'm hurt and have no food, going to sleep to heal.";
+            if ("recovering".equals(key)) return "%s has fallen and is recovering health slowly.";
+            if ("recovered".equals(key)) return "%s has fully recovered!";
+            if ("level_up".equals(key)) return "%s leveled up to level %d!";
+            if ("tamed_wolf".equals(key)) return "%s tamed a wolf to protect us!";
+            if ("pet_hurt".equals(key)) return "%s: Your pet %s is hurt and I have no food/medicine to heal it.";
+        } else if (l.startsWith("pt")) {
+            if ("item_invocador".equals(key)) return "Invocador de Seguidor";
+            if ("gui.hire_title".equals(key)) return "Contratar este seguidor?";
+            if ("gui.hire".equals(key)) return "Contratar";
+            if ("gui.no".equals(key)) return "Nao";
+            if ("not_yours".equals(key)) return "Este seguidor pertence a outro jogador.";
+            if ("mode_follow".equals(key)) return "%s: Seguindo voce";
+            if ("mode_stay".equals(key)) return "%s: Parado";
+            if ("mode_patrol".equals(key)) return "%s: Patrulhando";
+            if ("no_pickaxe".equals(key)) return "%s: Nao tenho picareta.";
+            if ("no_axe".equals(key)) return "%s: Nao tenho machado.";
+            if ("mining_start".equals(key)) return "%s: Procurando minerios em 100x100...";
+            if ("mining_done".equals(key)) return "%s: Nao encontrei mais minerios.";
+            if ("no_more_ores".equals(key)) return "%s: Nao encontrei mais minerios.";
+            if ("chopping_start".equals(key)) return "%s: Procurando arvores para cortar...";
+            if ("chopping_done".equals(key)) return "%s: Nao encontrei mais arvores.";
+            if ("no_more_trees".equals(key)) return "%s: Nao encontrei mais arvores.";
+            if ("home_set".equals(key)) return "%s: Casa definida na cama (%d, %d, %d).";
+            if ("no_bed".equals(key)) return "%s: Nenhuma cama livre encontrada em um quarto com porta.";
+            if ("using_backpack".equals(key)) return "%s: Inventario cheio, usando mochila.";
+            if ("all_backpacks_full".equals(key)) return "%s: Inventario e mochilas cheios!";
+            if ("all_full".equals(key)) return "%s: Inventario e mochilas cheios!";
+            if ("gave_food".equals(key)) return "%s: Toma um pouco de comida!";
+            if ("no_food_sleep".equals(key)) return "%s: Estou ferido e sem comida, vou dormir para curar.";
+            if ("recovering".equals(key)) return "%s caiu e esta regenerando vida.";
+            if ("recovered".equals(key)) return "%s recuperou toda a vida!";
+            if ("level_up".equals(key)) return "%s subiu para o nivel %d!";
+            if ("tamed_wolf".equals(key)) return "%s domesticou um lobo!";
+            if ("pet_hurt".equals(key)) return "%s: Seu pet %s esta ferido e nao tenho comida.";
         }
-        String raw = map.containsKey(key) ? map.get(key) : (ES.containsKey(key) ? ES.get(key) : key);
-        try {
-            return args != null && args.length > 0 ? String.format(raw, args) : raw;
-        } catch (Exception e) {
-            return raw;
-        }
+        if ("item_invocador".equals(key)) return "Invocador de Seguidor";
+        if ("gui.hire_title".equals(key)) return "Contratar este seguidor?";
+        if ("gui.hire".equals(key)) return "Contratar";
+        if ("gui.no".equals(key)) return "No";
+        if ("not_yours".equals(key)) return "Este seguidor pertenece a otro jugador.";
+        if ("mode_follow".equals(key)) return "%s: Seguirte";
+        if ("mode_stay".equals(key)) return "%s: Quieto";
+        if ("mode_patrol".equals(key)) return "%s: Patrullar";
+        if ("no_pickaxe".equals(key)) return "%s: No tengo pico.";
+        if ("no_axe".equals(key)) return "%s: No tengo hacha.";
+        if ("mining_start".equals(key)) return "%s: Escaneando minerales en 100x100...";
+        if ("mining_done".equals(key)) return "%s: No encontre mas minerales en el rango 100x100.";
+        if ("no_more_ores".equals(key)) return "%s: No encontre mas minerales en el rango 100x100.";
+        if ("chopping_start".equals(key)) return "%s: Buscando arboles para talar...";
+        if ("chopping_done".equals(key)) return "%s: No encontre mas arboles cercanos.";
+        if ("no_more_trees".equals(key)) return "%s: No encontre mas arboles cercanos.";
+        if ("home_set".equals(key)) return "%s: Hogar asignado en la cama (%d, %d, %d).";
+        if ("no_bed".equals(key)) return "%s: No encontre ninguna cama libre dentro de una habitacion con puerta.";
+        if ("using_backpack".equals(key)) return "%s: Mi inventario esta lleno, usando mi mochila.";
+        if ("all_backpacks_full".equals(key)) return "%s: Mi inventario y todas mis mochilas estan llenas!";
+        if ("all_full".equals(key)) return "%s: Mi inventario y todas mis mochilas estan llenas!";
+        if ("gave_food".equals(key)) return "%s: Tenias hambre, toma comida!";
+        if ("no_food_sleep".equals(key)) return "%s: Estoy herido y no tengo comida, voy a dormir para curarme.";
+        if ("recovering".equals(key)) return "%s ha caido y esta regenerando vida poco a poco.";
+        if ("recovered".equals(key)) return "%s se ha recuperado por completo!";
+        if ("level_up".equals(key)) return "%s subio al nivel %d!";
+        if ("tamed_wolf".equals(key)) return "%s domestico un lobo para protegernos!";
+        if ("pet_hurt".equals(key)) return "%s: Tu mascota %s esta herida y no tengo comida para curarla.";
+        return key;
     }
 }

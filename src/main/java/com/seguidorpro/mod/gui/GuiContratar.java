@@ -1,9 +1,9 @@
 package com.seguidorpro.mod.gui;
 
 import com.seguidorpro.mod.SeguidorMod;
-import com.seguidorpro.mod.client.LangHelper;
 import com.seguidorpro.mod.entity.EntitySeguidor;
 import com.seguidorpro.mod.network.PacketModoSeguidor;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 
@@ -20,18 +20,47 @@ public class GuiContratar extends GuiScreen {
         this.entityId = entityId;
     }
 
+    private String getIdioma() {
+        try {
+            if (Minecraft.getMinecraft() != null && Minecraft.getMinecraft().getLanguageManager() != null
+                    && Minecraft.getMinecraft().getLanguageManager().getCurrentLanguage() != null) {
+                return Minecraft.getMinecraft().getLanguageManager().getCurrentLanguage().getLanguageCode();
+            }
+        } catch (Throwable ignored) {}
+        return "es_es";
+    }
+
+    private String texto(String clave) {
+        String lang = getIdioma().toLowerCase();
+        if (lang.startsWith("en")) {
+            if ("gui.hire_title".equals(clave)) return "Hire this follower?";
+            if ("gui.hire".equals(clave)) return "Hire";
+            if ("gui.no".equals(clave)) return "No";
+        } else if (lang.startsWith("pt")) {
+            if ("gui.hire_title".equals(clave)) return "Contratar este seguidor?";
+            if ("gui.hire".equals(clave)) return "Contratar";
+            if ("gui.no".equals(clave)) return "Nao";
+        } else if (lang.startsWith("ja")) {
+            if ("gui.hire_title".equals(clave)) return "Hire this follower?";
+            if ("gui.hire".equals(clave)) return "Hire";
+            if ("gui.no".equals(clave)) return "No";
+        }
+        if ("gui.hire_title".equals(clave)) return "Contratar este seguidor?";
+        if ("gui.hire".equals(clave)) return "Contratar";
+        return "No";
+    }
+
     @Override
     public void initGui() {
         this.buttonList.clear();
-        String lang = LangHelper.getClientLang();
-        this.buttonList.add(new GuiButton(0, this.width / 2 - 100, this.height / 2 - 10, 200, 20, LangHelper.tr(lang, "gui.hire")));
-        this.buttonList.add(new GuiButton(1, this.width / 2 - 100, this.height / 2 + 15, 200, 20, LangHelper.tr(lang, "gui.no")));
+        this.buttonList.add(new GuiButton(0, this.width / 2 - 100, this.height / 2 - 10, 200, 20, texto("gui.hire")));
+        this.buttonList.add(new GuiButton(1, this.width / 2 - 100, this.height / 2 + 16, 200, 20, texto("gui.no")));
     }
 
     @Override
     protected void actionPerformed(GuiButton button) throws IOException {
         if (button.id == 0) {
-            SeguidorMod.network.sendToServer(new PacketModoSeguidor(entityId, 1));
+            SeguidorMod.network.sendToServer(new PacketModoSeguidor(entityId, 1, ""));
         }
         this.mc.displayGuiScreen(null);
     }
@@ -39,8 +68,7 @@ public class GuiContratar extends GuiScreen {
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         this.drawDefaultBackground();
-        String lang = LangHelper.getClientLang();
-        this.drawCenteredString(this.fontRenderer, LangHelper.tr(lang, "gui.hire_title"), this.width / 2, this.height / 2 - 40, 0xFFFFFF);
+        this.drawCenteredString(this.fontRenderer, texto("gui.hire_title"), this.width / 2, this.height / 2 - 40, 0xFFFFFF);
         super.drawScreen(mouseX, mouseY, partialTicks);
     }
 
