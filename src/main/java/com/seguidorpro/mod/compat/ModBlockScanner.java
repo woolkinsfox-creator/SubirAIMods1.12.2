@@ -6,29 +6,32 @@ import net.minecraft.block.BlockLeaves;
 import net.minecraft.block.BlockLog;
 import net.minecraft.block.BlockPlanks;
 import net.minecraft.block.state.IBlockState;
+import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
 import net.minecraftforge.fml.common.Loader;
 import net.minecraftforge.oredict.OreDictionary;
-import net.minecraft.world.World;
 
 public class ModBlockScanner {
 
     public static boolean isFallingTreeLoaded() {
-        return Loader.isModLoaded("falling_tree") || Loader.isModLoaded("fallingtree");
+        return Loader.isModLoaded("fallingtree") || Loader.isModLoaded("treechopper") || Loader.isModLoaded("timber");
     }
 
     public static boolean esMineral(World world, BlockPos pos) {
         if (world == null || pos == null || world.isAirBlock(pos)) return false;
         IBlockState state = world.getBlockState(pos);
         Block block = state.getBlock();
-        if (block == Block.REGISTRY.getObject(new ResourceLocation("minecraft:stone"))) return false;
+        if (block == Blocks.AIR || block == Blocks.STONE) return false;
+
         ResourceLocation reg = block.getRegistryName();
         if (reg != null) {
             String path = reg.getResourcePath().toLowerCase();
             if (path.contains("ore") || path.contains("mena")) return true;
         }
+
         try {
             ItemStack stack = new ItemStack(block, 1, block.getMetaFromState(state));
             if (!stack.isEmpty()) {
@@ -48,20 +51,24 @@ public class ModBlockScanner {
         if (block instanceof BlockLeaves) return false;
         if (block instanceof BlockPlanks || block instanceof BlockDoor) return false;
         if (block instanceof BlockLog || block.isWood(world, pos)) return true;
+
         ResourceLocation reg = block.getRegistryName();
         if (reg != null) {
             String path = reg.getResourcePath().toLowerCase();
-            if ((path.contains("log") || path.contains("wood") || path.contains("tronco")) && !path.contains("plank")) {
-                return true;
-            }
+            if ((path.contains("log") || path.contains("wood")) && !path.contains("plank")) return true;
+            if ((path.contains("tronco") || path.contains("madera")) && !path.contains("tablon")) return true;
         }
         return false;
     }
 
     public static boolean esArbol(World world, BlockPos pos) {
+        return esArbolReal(world, pos);
+    }
+
+    public static boolean esArbolReal(World world, BlockPos pos) {
         if (!esTroncoNatural(world, pos)) return false;
         boolean tieneHojas = false;
-        for (int dy = 0; dy <= 10; dy++) {
+        for (int dy = 0; dy <= 14; dy++) {
             for (int dx = -3; dx <= 3; dx++) {
                 for (int dz = -3; dz <= 3; dz++) {
                     BlockPos p = pos.add(dx, dy, dz);
@@ -77,14 +84,10 @@ public class ModBlockScanner {
         return tieneHojas;
     }
 
-    public static boolean esArbolReal(World world, BlockPos pos) {
-        return esArbol(world, pos);
-    }
-
     public static BlockPos obtenerTroncoBase(World world, BlockPos pos) {
         BlockPos base = pos;
         for (int y = 1; y <= 15; y++) {
-            BlockPos abajo = base.down();
+            BlockPos abajo = pos.down(y);
             if (esTroncoNatural(world, abajo)) {
                 base = abajo;
             } else {
