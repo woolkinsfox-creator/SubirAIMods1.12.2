@@ -49,6 +49,10 @@ public class SkinManagerSeguidor {
         return false;
     }
 
+    public static boolean consumirProximoInvocado() {
+        return consumirProximaInvocacion();
+    }
+
     @SubscribeEvent
     public void onEntityJoin(EntityJoinWorldEvent event) {
         if (!event.getWorld().isRemote) return;
