@@ -74,6 +74,23 @@ public class ModBlockScanner {
         return esMaderaTronco;
     }
 
+    public static boolean esHojaNatural(World world, BlockPos pos) {
+        if (world.isAirBlock(pos)) return false;
+        IBlockState state = world.getBlockState(pos);
+        Block block = state.getBlock();
+        if (block instanceof BlockLeaves || block.isLeaves(state, world, pos)) {
+            return true;
+        }
+        ResourceLocation reg = block.getRegistryName();
+        if (reg != null) {
+            String path = reg.getResourcePath().toLowerCase();
+            if (path.contains("leaves") || path.contains("foliage")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static boolean esArbolReal(World world, BlockPos pos) {
         if (!esTroncoNatural(world, pos)) return false;
         for (int dx = -2; dx <= 2; dx++) {
@@ -86,18 +103,23 @@ public class ModBlockScanner {
                 }
             }
         }
-        for (int dy = 1; dy <= 14; dy++) {
-            for (int dx = -3; dx <= 3; dx++) {
-                for (int dz = -3; dz <= 3; dz++) {
-                    BlockPos check = pos.add(dx, dy, dz);
-                    IBlockState st = world.getBlockState(check);
-                    Block b = st.getBlock();
-                    if (b instanceof BlockLeaves || b.isLeaves(st, world, check)) {
+        for (int dy = 1; dy <= 16; dy++) {
+            for (int dx = -4; dx <= 4; dx++) {
+                for (int dz = -4; dz <= 4; dz++) {
+                    if (esHojaNatural(world, pos.add(dx, dy, dz))) {
                         return true;
                     }
                 }
             }
         }
         return false;
+    }
+
+    public static BlockPos obtenerTroncoBase(World world, BlockPos pos) {
+        BlockPos actual = pos;
+        while (actual.getY() > 1 && esTroncoNatural(world, actual.down())) {
+            actual = actual.down();
+        }
+        return actual;
     }
 }
