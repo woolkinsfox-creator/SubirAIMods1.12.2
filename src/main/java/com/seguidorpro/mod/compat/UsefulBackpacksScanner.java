@@ -15,6 +15,10 @@ import java.util.List;
 
 public class UsefulBackpacksScanner {
 
+    public interface ItemScorer {
+        double score(ItemStack stack);
+    }
+
     public static boolean esMochilaUseful(ItemStack stack) {
         if (stack.isEmpty()) return false;
         ResourceLocation reg = stack.getItem().getRegistryName();
@@ -37,6 +41,80 @@ public class UsefulBackpacksScanner {
             if (path.contains("small")) return 27;
         }
         return 54;
+    }
+
+    public static boolean tieneItemEnMochilas(EntitySeguidor seg, Class<?> claseItem) {
+        InventoryBasic[] invs = new InventoryBasic[] { seg.baublesInv, seg.equipo, seg.mochila };
+        for (InventoryBasic inv : invs) {
+            for (int i = 0; i < inv.getSizeInventory(); i++) {
+                ItemStack bp = inv.getStackInSlot(i);
+                if (esMochilaUseful(bp)) {
+                    for (ItemStack it : obtenerContenidoMochila(bp)) {
+                        if (claseItem.isInstance(it.getItem())) return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    public static ItemStack extraerUnItemPorClase(EntitySeguidor seg, final Class<?> claseItem) {
+        return extraerMejorItemDeMochilas(seg, new ItemScorer() {
+            @Override
+            public double score(ItemStack st) {
+                return claseItem.isInstance(st.getItem()) ? 1.0D : -1.0D;
+            }
+        }, 0.0D, true);
+    }
+
+    public static ItemStack extraerMejorItemDeMochilas(EntitySeguidor seg, ItemScorer scorer, double minScore) {
+        return extraerMejorItemDeMochilas(seg, scorer, minScore, false);
+    }
+
+    public static ItemStack extraerMejorItemDeMochilas(EntitySeguidor seg, ItemScorer scorer, double minScore, boolean soloUno) {
+        InventoryBasic[] invs = new InventoryBasic[] { seg.baublesInv, seg.equipo, seg.mochila };
+        ItemStack mejorMochila = ItemStack.EMPTY;
+        InventoryBasic mejorInv = null;
+        int mejorSlot = -1;
+        double mejorScore = minScore;
+
+        for (InventoryBasic inv : invs) {
+            for (int i = 0; i < inv.getSizeInventory(); i++) {
+                ItemStack bp = inv.getStackInSlot(i);
+                if (esMochilaUseful(bp)) {
+                    int cap = obtenerCapacidadMochila(bp);
+                    ItemStack[] slots = leerSlotsNBT(bp, cap);
+                    for (int s = 0; s < cap; s++) {
+                        if (!slots[s].isEmpty()) {
+                            double sc = scorer.score(slots[s]);
+                            if (sc > mejorScore) {
+                                mejorScore = sc;
+                                mejorMochila = bp;
+                                mejorInv = inv;
+                                mejorSlot = s;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!mejorMochila.isEmpty() && mejorSlot >= 0) {
+            int cap = obtenerCapacidadMochila(mejorMochila);
+            ItemStack[] slots = leerSlotsNBT(mejorMochila, cap);
+            ItemStack extraido;
+            if (soloUno) {
+                extraido = slots[mejorSlot].splitStack(1);
+                if (slots[mejorSlot].isEmpty()) slots[mejorSlot] = ItemStack.EMPTY;
+            } else {
+                extraido = slots[mejorSlot].copy();
+                slots[mejorSlot] = ItemStack.EMPTY;
+            }
+            escribirSlotsNBT(mejorMochila, slots);
+            if (mejorInv != null) mejorInv.markDirty();
+            return extraido;
+        }
+        return ItemStack.EMPTY;
     }
 
     public static ItemStack guardarEnMochilasUseful(EntitySeguidor seg, ItemStack stack) {
@@ -71,59 +149,7 @@ public class UsefulBackpacksScanner {
     }
 
     public static ItemStack extraerComidaDeMochilas(EntitySeguidor seg) {
-        ItemStack comida = extraerComidaDeInventario(seg.baublesInv);
-        if (!comida.isEmpty()) return comida;
-
-        ItemStack off = seg.equipo.getStackInSlot(5);
-        if (esMochilaUseful(off)) {
-            comida = extraerComidaDeUnaMochila(off);
-            if (!comida.isEmpty()) {
-                seg.equipo.markDirty();
-                return comida;
-            }
-        }
-        return extraerComidaDeInventario(seg.mochila);
-    }
-
-    private static ItemStack extraerComidaDeInventario(InventoryBasic inv) {
-        for (int i = 0; i < inv.getSizeInventory(); i++) {
-            ItemStack bp = inv.getStackInSlot(i);
-            if (esMochilaUseful(bp)) {
-                ItemStack food = extraerComidaDeUnaMochila(bp);
-                if (!food.isEmpty()) {
-                    inv.markDirty();
-                    return food;
-                }
-            }
-        }
-        return ItemStack.EMPTY;
-    }
-
-    private static ItemStack extraerComidaDeUnaMochila(ItemStack backpack) {
-        if (backpack.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null)) {
-            IItemHandler handler = backpack.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null);
-            if (handler != null) {
-                for (int slot = 0; slot < handler.getSlots(); slot++) {
-                    ItemStack st = handler.getStackInSlot(slot);
-                    if (!st.isEmpty() && st.getItem() instanceof ItemFood) {
-                        ItemStack ext = handler.extractItem(slot, 1, false);
-                        escribirHandlerEnNBTUseful(backpack, handler);
-                        return ext;
-                    }
-                }
-            }
-        }
-        int maxSlots = obtenerCapacidadMochila(backpack);
-        ItemStack[] slots = leerSlotsNBT(backpack, maxSlots);
-        for (int s = 0; s < maxSlots; s++) {
-            if (!slots[s].isEmpty() && slots[s].getItem() instanceof ItemFood) {
-                ItemStack ext = slots[s].splitStack(1);
-                if (slots[s].isEmpty()) slots[s] = ItemStack.EMPTY;
-                escribirSlotsNBT(backpack, slots);
-                return ext;
-            }
-        }
-        return ItemStack.EMPTY;
+        return extraerUnItemPorClase(seg, ItemFood.class);
     }
 
     private static void escribirHandlerEnNBTUseful(ItemStack backpack, IItemHandler handler) {
