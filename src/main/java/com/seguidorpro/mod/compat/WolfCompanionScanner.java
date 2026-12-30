@@ -1,113 +1,99 @@
 package com.seguidorpro.mod.compat;
 
-import com.seguidorpro.mod.client.LangHelper;
 import com.seguidorpro.mod.entity.EntitySeguidor;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.passive.EntityWolf;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Items;
-import net.minecraft.init.SoundEvents;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumHand;
 import net.minecraft.util.EnumParticleTypes;
 import net.minecraft.util.math.AxisAlignedBB;
-import net.minecraft.util.text.TextComponentString;
 import net.minecraft.world.WorldServer;
 
 import java.util.List;
-import java.util.UUID;
 
 public class WolfCompanionScanner {
 
-    public static void gestionarLobos(EntitySeguidor seguidor, EntityPlayer dueno, boolean debeSentarse) {
-        if (seguidor == null || seguidor.world.isRemote) return;
-        UUID idSeguidor = seguidor.getUniqueID();
+    public static void gestionarLobos(EntitySeguidor seguidor, EntityPlayer dueno, boolean quieto) {
+        if (seguidor == null || seguidor.world == null || seguidor.world.isRemote || dueno == null) return;
 
-        AxisAlignedBB box = seguidor.getEntityBoundingBox().grow(18.0D);
-        List<EntityWolf> lobos = seguidor.world.getEntitiesWithinAABB(EntityWolf.class, box);
+        AxisAlignedBB area = seguidor.getEntityBoundingBox().grow(16.0D);
+        List<EntityWolf> lobos = seguidor.world.getEntitiesWithinAABB(EntityWolf.class, area);
 
         for (EntityWolf lobo : lobos) {
-            if (lobo.isDead) continue;
+            if (lobo == null || lobo.isDead) continue;
 
-            if (lobo.isTamed() && idSeguidor.equals(lobo.getOwnerId())) {
-                if (debeSentarse) {
+            if (lobo.isTamed() && lobo.isOwner(dueno)) {
+                if (quieto) {
                     if (!lobo.isSitting()) {
-                        lobo.setSitting(true);
+                        lobo.getAISit().setSitting(true);
+                        lobo.setJumping(false);
                         lobo.getNavigator().clearPath();
                         lobo.setAttackTarget(null);
                     }
                 } else {
                     if (lobo.isSitting()) {
-                        lobo.setSitting(false);
+                        lobo.getAISit().setSitting(false);
                     }
-                    if (seguidor.getAttackTarget() != null && lobo.getAttackTarget() == null) {
-                        lobo.setAttackTarget(seguidor.getAttackTarget());
-                    } else if (lobo.getDistanceSq(seguidor) > 36.0D && lobo.getAttackTarget() == null) {
-                        lobo.getNavigator().tryMoveToEntityLiving(seguidor, 1.2D);
+                    EntityLivingBase objetivoSeguidor = seguidor.getAttackTarget();
+                    EntityLivingBase atacanteSeguidor = seguidor.getRevengeTarget();
+                    EntityLivingBase amenaza = objetivoSeguidor != null ? objetivoSeguidor : atacanteSeguidor;
+                    if (amenaza != null && !amenaza.isDead && !(amenaza instanceof EntityPlayer) && !(amenaza instanceof EntitySeguidor)) {
+                        lobo.setAttackTarget(amenaza);
                     }
                 }
-            } else if (!lobo.isTamed() && !lobo.isAngry() && !debeSentarse) {
-                ItemStack hueso = buscarYConsumirHueso(seguidor);
-                if (!hueso.isEmpty()) {
-                    seguidor.swingArm(EnumHand.MAIN_HAND);
+            } else if (!lobo.isTamed() && !lobo.isAngry() && !quieto) {
+                if (tieneHuesos(seguidor)) {
                     if (seguidor.getDistanceSq(lobo) > 9.0D) {
-                        seguidor.getNavigator().tryMoveToEntityLiving(lobo, 1.2D);
-                        seguidor.guardarEnMochila(hueso);
-                    } else {
-                        lobo.setTamed(true);
-                        lobo.setOwnerId(idSeguidor);
-                        lobo.setHealth(20.0F);
-                        lobo.setSitting(false);
-                        lobo.getNavigator().clearPath();
-                        lobo.playSound(SoundEvents.ENTITY_WOLF_AMBIENT, 1.0F, 1.0F);
-                        if (seguidor.world instanceof WorldServer) {
-                            ((WorldServer) seguidor.world).spawnParticle(
-                                    EnumParticleTypes.HEART,
-                                    lobo.posX, lobo.posY + 1.0D, lobo.posZ,
-                                    7, 0.3D, 0.3D, 0.3D, 0.0D
-                            );
-                        }
-                        if (dueno != null) {
-                            String idioma = LangHelper.getLang(dueno);
-                            dueno.sendMessage(new TextComponentString(LangHelper.msg(idioma, "tamed_wolf", seguidor.getCustomNameTag())));
+                        seguidor.getNavigator().tryMoveToEntityLiving(lobo, 1.15D);
+                    } else if (consumirUnHueso(seguidor)) {
+                        seguidor.swingArm(EnumHand.MAIN_HAND);
+                        if (seguidor.world.rand.nextInt(3) == 0) {
+                            lobo.setTamedBy(dueno);
+                            lobo.getNavigator().clearPath();
+                            lobo.setAttackTarget(null);
+                            lobo.getAISit().setSitting(false);
+                            lobo.setHealth(20.0F);
+                            if (seguidor.world instanceof WorldServer) {
+                                ((WorldServer) seguidor.world).spawnParticle(EnumParticleTypes.HEART, lobo.posX, lobo.posY + 0.8D, lobo.posZ, 7, 0.3D, 0.3D, 0.3D, 0.0D);
+                            }
+                        } else if (seguidor.world instanceof WorldServer) {
+                            ((WorldServer) seguidor.world).spawnParticle(EnumParticleTypes.SMOKE_NORMAL, lobo.posX, lobo.posY + 0.8D, lobo.posZ, 5, 0.2D, 0.2D, 0.2D, 0.0D);
                         }
                     }
-                    break;
                 }
             }
         }
     }
 
-    public static void sentarLobos(EntitySeguidor seguidor, boolean sentar) {
-        if (seguidor == null || seguidor.world.isRemote) return;
-        UUID idSeguidor = seguidor.getUniqueID();
-        AxisAlignedBB box = seguidor.getEntityBoundingBox().grow(24.0D);
-        List<EntityWolf> lobos = seguidor.world.getEntitiesWithinAABB(EntityWolf.class, box);
-        for (EntityWolf lobo : lobos) {
-            if (!lobo.isDead && lobo.isTamed() && idSeguidor.equals(lobo.getOwnerId())) {
-                lobo.setSitting(sentar);
-                if (sentar) {
-                    lobo.getNavigator().clearPath();
-                    lobo.setAttackTarget(null);
-                }
-            }
+    private static boolean tieneHuesos(EntitySeguidor seguidor) {
+        if (seguidor.equipo.getStackInSlot(4).getItem() == Items.BONE) return true;
+        if (seguidor.equipo.getStackInSlot(5).getItem() == Items.BONE) return true;
+        for (int i = 0; i < seguidor.mochila.getSizeInventory(); i++) {
+            if (seguidor.mochila.getStackInSlot(i).getItem() == Items.BONE) return true;
         }
+        return UsefulBackpacksScanner.extraerHuesosDeMochilas(seguidor);
     }
 
-    private static ItemStack buscarYConsumirHueso(EntitySeguidor seguidor) {
+    private static boolean consumirUnHueso(EntitySeguidor seguidor) {
+        ItemStack mano = seguidor.equipo.getStackInSlot(4);
+        if (mano.getItem() == Items.BONE) {
+            mano.shrink(1);
+            return true;
+        }
         ItemStack off = seguidor.equipo.getStackInSlot(5);
-        if (!off.isEmpty() && off.getItem() == Items.BONE) {
-            ItemStack res = off.splitStack(1);
-            if (off.isEmpty()) seguidor.equipo.setInventorySlotContents(5, ItemStack.EMPTY);
-            return res;
+        if (off.getItem() == Items.BONE) {
+            off.shrink(1);
+            return true;
         }
         for (int i = 0; i < seguidor.mochila.getSizeInventory(); i++) {
             ItemStack st = seguidor.mochila.getStackInSlot(i);
-            if (!st.isEmpty() && st.getItem() == Items.BONE) {
-                ItemStack res = st.splitStack(1);
-                if (st.isEmpty()) seguidor.mochila.setInventorySlotContents(i, ItemStack.EMPTY);
-                return res;
+            if (st.getItem() == Items.BONE) {
+                st.shrink(1);
+                return true;
             }
         }
-        return UsefulBackpacksScanner.extraerHuesoDeMochilas(seguidor);
+        return UsefulBackpacksScanner.extraerHuesosDeMochilas(seguidor);
     }
 }
