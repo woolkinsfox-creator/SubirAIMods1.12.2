@@ -28,7 +28,7 @@ public class ModBlockScanner {
         ResourceLocation reg = block.getRegistryName();
         if (reg != null) {
             String path = reg.getResourcePath().toLowerCase();
-            if (path.contains("ore")) return true;
+            if (path.contains("ore") || path.contains("mena")) return true;
         }
         try {
             ItemStack stack = new ItemStack(block, 1, block.getMetaFromState(state));
@@ -38,7 +38,8 @@ public class ModBlockScanner {
                     if (name.startsWith("ore")) return true;
                 }
             }
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
         return false;
     }
 
@@ -60,49 +61,42 @@ public class ModBlockScanner {
     }
 
     public static boolean esArbol(World world, BlockPos pos) {
-        return esArbolReal(world, pos);
-    }
-
-    public static boolean esArbolReal(World world, BlockPos pos) {
         if (!esTroncoNatural(world, pos)) return false;
-        boolean tieneHojas = false;
-        for (int dy = 0; dy <= 18; dy++) {
-            for (int dx = -3; dx <= 3; dx++) {
-                for (int dz = -3; dz <= 3; dz++) {
-                    BlockPos p = pos.add(dx, dy, dz);
-                    IBlockState st = world.getBlockState(p);
-                    if (st.getBlock() instanceof BlockLeaves || st.getBlock().isLeaves(st, world, p)) {
-                        tieneHojas = true;
-                        break;
-                    }
-                }
-                if (tieneHojas) break;
-            }
-            if (tieneHojas) break;
-        }
-        if (!tieneHojas) return false;
-        for (int dx = -2; dx <= 2; dx++) {
-            for (int dy = -1; dy <= 2; dy++) {
+        BlockPos base = obtenerTroncoBase(world, pos);
+        for (int dy = 0; dy <= 2; dy++) {
+            for (int dx = -2; dx <= 2; dx++) {
                 for (int dz = -2; dz <= 2; dz++) {
-                    Block b = world.getBlockState(pos.add(dx, dy, dz)).getBlock();
+                    if (dx == 0 && dz == 0) continue;
+                    Block b = world.getBlockState(base.add(dx, dy, dz)).getBlock();
                     if (b instanceof BlockPlanks || b instanceof BlockDoor) return false;
                 }
             }
         }
-        return true;
-    }
-
-    public static BlockPos obtenerTroncoBase(World world, BlockPos pos) {
-        BlockPos base = pos;
-        for (int y = 1; y <= 20; y++) {
-            BlockPos abajo = pos.down(y);
-            if (esTroncoNatural(world, abajo)) {
-                base = abajo;
-            } else {
+        boolean tieneHojas = false;
+        for (int y = 1; y <= 24; y++) {
+            BlockPos arriba = base.up(y);
+            if (world.isAirBlock(arriba)) break;
+            if (!esTroncoNatural(world, arriba)) {
+                IBlockState st = world.getBlockState(arriba);
+                if (st.getBlock() instanceof BlockLeaves || st.getBlock().isLeaves(st, world, arriba)) {
+                    tieneHojas = true;
+                }
                 break;
             }
+            for (int dx = -2; dx <= 2; dx++) {
+                for (int dz = -2; dz <= 2; dz++) {
+                    IBlockState st = world.getBlockState(arriba.add(dx, 0, dz));
+                    if (st.getBlock() instanceof BlockLeaves || st.getBlock().isLeaves(st, world, arriba.add(dx, 0, dz))) {
+                        tieneHojas = true;
+                    }
+                }
+            }
         }
-        return base;
+        return tieneHojas;
+    }
+
+    public static boolean esArbolReal(World world, BlockPos pos) {
+        return esArbol(world, pos);
     }
 
     public static boolean esParteDeArbol(World world, BlockPos pos) {
@@ -110,5 +104,13 @@ public class ModBlockScanner {
         if (esTroncoNatural(world, pos)) return true;
         IBlockState st = world.getBlockState(pos);
         return st.getBlock() instanceof BlockLeaves || st.getBlock().isLeaves(st, world, pos);
+    }
+
+    public static BlockPos obtenerTroncoBase(World world, BlockPos pos) {
+        BlockPos actual = pos;
+        while (actual.getY() > 1 && esTroncoNatural(world, actual.down())) {
+            actual = actual.down();
+        }
+        return actual;
     }
 }
