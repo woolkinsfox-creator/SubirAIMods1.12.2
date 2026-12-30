@@ -6,7 +6,6 @@ import com.seguidorpro.mod.SeguidorMod;
 import com.seguidorpro.mod.compat.BaublesScanner;
 import com.seguidorpro.mod.compat.MascotaScanner;
 import com.seguidorpro.mod.compat.ModBlockScanner;
-import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.*;
 import net.minecraft.entity.ai.*;
 import net.minecraft.entity.item.EntityItem;
@@ -101,8 +100,8 @@ public class EntitySeguidor extends EntityCreature {
         this.tasks.addTask(4, new EntityAIWatchClosest(this, EntityPlayer.class, 8.0F));
         this.targetTasks.addTask(1, new EntityAINearestAttackableTarget<EntityLiving>(this, EntityLiving.class, 10, true, false, new Predicate<EntityLiving>() {
             @Override
-            public boolean apply(EntityLiving e) {
-                return e != null && !estaMuerto() && e instanceof IMob && !(e instanceof EntityPlayer) && !(e instanceof EntitySeguidor) && getDistanceSq(e) <= 100.0D;
+            public boolean apply(EntityLiving target) {
+                return target != null && !estaMuerto() && target instanceof IMob && !(target instanceof EntityPlayer) && !(target instanceof EntitySeguidor) && getDistanceSq(target) <= 100.0D;
             }
         }));
     }
