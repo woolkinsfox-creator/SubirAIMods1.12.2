@@ -1,7 +1,6 @@
 package com.seguidorpro.mod.entity;
 
 import com.google.common.base.Optional;
-import com.google.common.base.Predicate;
 import com.seguidorpro.mod.SeguidorMod;
 import com.seguidorpro.mod.compat.BaublesScanner;
 import com.seguidorpro.mod.compat.MascotaScanner;
@@ -98,12 +97,15 @@ public class EntitySeguidor extends EntityCreature {
         this.tasks.addTask(2, new EntityAIAttackMelee(this, 1.2D, false));
         this.tasks.addTask(3, new EntityAIWanderAvoidWater(this, 0.8D));
         this.tasks.addTask(4, new EntityAIWatchClosest(this, EntityPlayer.class, 8.0F));
-        this.targetTasks.addTask(1, new EntityAINearestAttackableTarget<EntityLiving>(this, EntityLiving.class, 10, true, false, new Predicate<EntityLiving>() {
+        this.targetTasks.addTask(1, new EntityAINearestAttackableTarget<EntityLiving>(this, EntityLiving.class, true) {
             @Override
-            public boolean apply(EntityLiving target) {
-                return target != null && !estaMuerto() && target instanceof IMob && !(target instanceof EntityPlayer) && !(target instanceof EntitySeguidor) && getDistanceSq(target) <= 100.0D;
+            protected boolean isSuitableTarget(EntityLivingBase target, boolean includeInvincibles) {
+                if (target == null || estaMuerto()) return false;
+                if (!(target instanceof IMob)) return false;
+                if (target instanceof EntityPlayer || target instanceof EntitySeguidor) return false;
+                return super.isSuitableTarget(target, includeInvincibles);
             }
-        }));
+        });
     }
 
     @Override
