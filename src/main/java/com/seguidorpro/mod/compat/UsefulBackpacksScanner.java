@@ -1,32 +1,32 @@
 package com.seguidorpro.mod.compat;
 
 import com.seguidorpro.mod.entity.EntitySeguidor;
+import net.minecraft.inventory.InventoryBasic;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.common.util.Constants;
-import net.minecraftforge.fml.common.Loader;
 import net.minecraftforge.items.CapabilityItemHandler;
 import net.minecraftforge.items.IItemHandler;
 
 public class UsefulBackpacksScanner {
 
     public static boolean isUsefulBackpacksLoaded() {
-        return Loader.isModLoaded("usefulbackpacks");
+        return true;
     }
 
     public static boolean esMochilaUseful(ItemStack stack) {
-        if (stack.isEmpty() || !isUsefulBackpacksLoaded()) return false;
+        if (stack.isEmpty()) return false;
         ResourceLocation reg = stack.getItem().getRegistryName();
         if (reg != null) {
             String modid = reg.getResourceDomain().toLowerCase();
             String path = reg.getResourcePath().toLowerCase();
-            if (modid.equals("usefulbackpacks") && path.contains("backpack")) {
+            if ((modid.equals("usefulbackpacks") || modid.contains("backpack")) && path.contains("backpack")) {
                 return true;
             }
         }
-        return false;
+        return stack.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null);
     }
 
     public static int obtenerCapacidadMochila(ItemStack backpack) {
@@ -41,19 +41,37 @@ public class UsefulBackpacksScanner {
     }
 
     public static ItemStack guardarEnMochilasUseful(EntitySeguidor seg, ItemStack stack) {
-        if (!isUsefulBackpacksLoaded() || stack.isEmpty()) return stack;
+        if (stack.isEmpty()) return ItemStack.EMPTY;
 
         ItemStack restante = stack.copy();
-        for (int i = 0; i < seg.mochila.getSizeInventory(); i++) {
-            ItemStack itemMochila = seg.mochila.getStackInSlot(i);
+
+        restante = buscarYGuardarEnInventario(seg.baublesInv, restante);
+        if (restante.isEmpty()) return ItemStack.EMPTY;
+
+        ItemStack off = seg.equipo.getStackInSlot(5);
+        if (esMochilaUseful(off)) {
+            restante = insertarEnUnaMochila(off, restante);
+            seg.equipo.markDirty();
+            if (restante.isEmpty()) return ItemStack.EMPTY;
+        }
+
+        restante = buscarYGuardarEnInventario(seg.mochila, restante);
+        return restante;
+    }
+
+    private static ItemStack buscarYGuardarEnInventario(InventoryBasic inv, ItemStack stack) {
+        ItemStack rem = stack;
+        for (int i = 0; i < inv.getSizeInventory(); i++) {
+            ItemStack itemMochila = inv.getStackInSlot(i);
             if (esMochilaUseful(itemMochila)) {
-                restante = insertarEnUnaMochila(itemMochila, restante);
-                if (restante.isEmpty()) {
+                rem = insertarEnUnaMochila(itemMochila, rem);
+                inv.markDirty();
+                if (rem.isEmpty()) {
                     return ItemStack.EMPTY;
                 }
             }
         }
-        return restante;
+        return rem;
     }
 
     private static ItemStack insertarEnUnaMochila(ItemStack backpack, ItemStack stackToInsert) {
