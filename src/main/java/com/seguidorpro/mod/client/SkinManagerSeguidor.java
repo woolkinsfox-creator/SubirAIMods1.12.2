@@ -1,34 +1,58 @@
 package com.seguidorpro.mod.client;
 
+import com.seguidorpro.mod.entity.EntitySeguidor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ImageBufferDownload;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.util.ResourceLocation;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.EntityJoinWorldEvent;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.relauncher.Side;
+import net.minecraftforge.fml.relauncher.SideOnly;
 import javax.imageio.ImageIO;
-import javax.swing.*;
-import javax.swing.filechooser.FileNameExtensionFilter;
+import java.awt.FileDialog;
+import java.awt.Frame;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.io.FilenameFilter;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
+@SideOnly(Side.CLIENT)
 public class SkinManagerSeguidor {
     private static final Map<UUID, ResourceLocation> SKINS = new HashMap<UUID, ResourceLocation>();
     private static final ResourceLocation DEFAULT_SKIN = new ResourceLocation("textures/entity/steve.png");
-    private static long tiempoInvocacion = 0L;
+    private static final Set<UUID> YA_PREGUNTADOS = new HashSet<UUID>();
+    private static volatile boolean invocandoReciente = false;
+    private static volatile long tiempoInvocacion = 0L;
+    private static volatile boolean buscadorAbierto = false;
 
-    public static void marcarProximoInvocado() {
+    static {
+        MinecraftForge.EVENT_BUS.register(new SkinManagerSeguidor());
+    }
+
+    public static void marcarInvocacionLocal() {
+        invocandoReciente = true;
         tiempoInvocacion = System.currentTimeMillis();
     }
 
-    public static boolean consumirProximoInvocado() {
-        if (System.currentTimeMillis() - tiempoInvocacion < 3000L) {
-            tiempoInvocacion = 0L;
-            return true;
+    @SubscribeEvent
+    public void onEntityJoin(EntityJoinWorldEvent event) {
+        if (!event.getWorld().isRemote) return;
+        if (!(event.getEntity() instanceof EntitySeguidor)) return;
+        final EntitySeguidor seg = (EntitySeguidor) event.getEntity();
+        UUID id = seg.getUniqueID();
+
+        if (invocandoReciente && (System.currentTimeMillis() - tiempoInvocacion) < 5000L && !YA_PREGUNTADOS.contains(id)) {
+            invocandoReciente = false;
+            YA_PREGUNTADOS.add(id);
+            abrirBuscadorSkin(id);
         }
-        return false;
     }
 
     public static ResourceLocation getSkin(UUID entityUUID) {
@@ -56,28 +80,67 @@ public class SkinManagerSeguidor {
         return fixed;
     }
 
-    public static void abrirBuscadorSkin(UUID entityUUID) {
-        new Thread(() -> {
-            try {
-                UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
-            } catch (Exception ignored) {}
-            JFileChooser chooser = new JFileChooser();
-            chooser.setDialogTitle("Selecciona una Skin (.png)");
-            chooser.setFileFilter(new FileNameExtensionFilter("Imagenes PNG (*.png)", "png"));
-            int res = chooser.showOpenDialog(null);
-            if (res == JFileChooser.APPROVE_OPTION) {
-                File archivo = chooser.getSelectedFile();
+    public static void abrirBuscadorSkin(final UUID entityUUID) {
+        if (buscadorAbierto) return;
+        buscadorAbierto = true;
+
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                Frame frame = null;
                 try {
-                    BufferedImage raw = ImageIO.read(archivo);
-                    BufferedImage lista = prepararSkin64x64(raw);
-                    if (lista != null) {
-                        Minecraft.getMinecraft().addScheduledTask(() -> {
-                            DynamicTexture dynTex = new DynamicTexture(lista);
-                            ResourceLocation loc = Minecraft.getMinecraft().getTextureManager().getDynamicTextureLocation("skin_seg_" + entityUUID.toString() + "_" + System.currentTimeMillis(), dynTex);
-                            SKINS.put(entityUUID, loc);
+                    Minecraft mc = Minecraft.getMinecraft();
+                    if (mc != null && mc.isFullScreen()) {
+                        mc.addScheduledTask(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (Minecraft.getMinecraft().isFullScreen()) {
+                                    Minecraft.getMinecraft().toggleFullscreen();
+                                }
+                            }
                         });
+                        Thread.sleep(250);
                     }
-                } catch (Exception e) { e.printStackTrace(); }
+
+                    frame = new Frame();
+                    frame.setUndecorated(true);
+                    frame.setAlwaysOnTop(true);
+                    frame.setLocationRelativeTo(null);
+
+                    FileDialog dialog = new FileDialog(frame, "Selecciona una Skin (.png)", FileDialog.LOAD);
+                    dialog.setFilenameFilter(new FilenameFilter() {
+                        @Override
+                        public boolean accept(File dir, String name) {
+                            return name != null && name.toLowerCase().endsWith(".png");
+                        }
+                    });
+                    dialog.setVisible(true);
+
+                    String dir = dialog.getDirectory();
+                    String file = dialog.getFile();
+                    if (dir != null && file != null) {
+                        File archivo = new File(dir, file);
+                        BufferedImage raw = ImageIO.read(archivo);
+                        final BufferedImage lista = prepararSkin64x64(raw);
+                        if (lista != null) {
+                            Minecraft.getMinecraft().addScheduledTask(new Runnable() {
+                                @Override
+                                public void run() {
+                                    DynamicTexture dynTex = new DynamicTexture(lista);
+                                    ResourceLocation loc = Minecraft.getMinecraft().getTextureManager().getDynamicTextureLocation(
+                                        "skin_seg_" + entityUUID.toString() + "_" + System.currentTimeMillis(), dynTex
+                                    );
+                                    SKINS.put(entityUUID, loc);
+                                }
+                            });
+                        }
+                    }
+                } catch (Exception e) {
+                    e.printStackTrace();
+                } finally {
+                    if (frame != null) frame.dispose();
+                    buscadorAbierto = false;
+                }
             }
         }, "Selector-Skin-Seguidor").start();
     }
