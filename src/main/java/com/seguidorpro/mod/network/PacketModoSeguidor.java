@@ -12,72 +12,84 @@ import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
 import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
 
 public class PacketModoSeguidor implements IMessage {
-    private int entityId;
-    private int accion;
-    private String textoExtra = "";
+    public int entityId;
+    public int accion;
+    public String texto;
 
     public PacketModoSeguidor() {}
 
     public PacketModoSeguidor(int entityId, int accion) {
-        this.entityId = entityId;
-        this.accion = accion;
-        this.textoExtra = "";
+        this(entityId, accion, "");
     }
 
-    public PacketModoSeguidor(int entityId, int accion, String textoExtra) {
+    public PacketModoSeguidor(int entityId, int accion, String texto) {
         this.entityId = entityId;
         this.accion = accion;
-        this.textoExtra = textoExtra != null ? textoExtra : "";
+        this.texto = texto != null ? texto : "";
     }
 
     @Override
     public void fromBytes(ByteBuf buf) {
         this.entityId = buf.readInt();
         this.accion = buf.readInt();
-        if (buf.isReadable()) {
-            this.textoExtra = ByteBufUtils.readUTF8String(buf);
-        } else {
-            this.textoExtra = "";
-        }
+        this.texto = ByteBufUtils.readUTF8String(buf);
     }
 
     @Override
     public void toBytes(ByteBuf buf) {
         buf.writeInt(this.entityId);
         buf.writeInt(this.accion);
-        ByteBufUtils.writeUTF8String(buf, this.textoExtra != null ? this.textoExtra : "");
+        ByteBufUtils.writeUTF8String(buf, this.texto);
     }
 
     public static class Handler implements IMessageHandler<PacketModoSeguidor, IMessage> {
         @Override
-        public IMessage onMessage(final PacketModoSeguidor msg, MessageContext ctx) {
+        public IMessage onMessage(final PacketModoSeguidor message, MessageContext ctx) {
             final EntityPlayerMP player = ctx.getServerHandler().player;
             player.getServerWorld().addScheduledTask(new Runnable() {
                 @Override
                 public void run() {
-                    Entity e = player.world.getEntityByID(msg.entityId);
-                    if (e instanceof EntitySeguidor) {
-                        EntitySeguidor seg = (EntitySeguidor) e;
-                        if (msg.accion == 99 && !seg.isContratado()) {
+                    Entity ent = player.world.getEntityByID(message.entityId);
+                    if (!(ent instanceof EntitySeguidor)) return;
+                    EntitySeguidor seg = (EntitySeguidor) ent;
+
+                    if (message.accion == 100) {
+                        if (!seg.isContratado()) {
                             seg.setContratado(true, player);
-                        } else if (seg.esDueno(player)) {
-                            if (msg.accion == 50) {
-                                seg.setSlim(!seg.isSlim());
-                            } else if (msg.accion == 60 && msg.textoExtra != null && !msg.textoExtra.trim().isEmpty()) {
-                                seg.setCustomNameTag(msg.textoExtra.trim());
-                                seg.setAlwaysRenderNameTag(true);
-                            } else if (msg.accion == 3) {
-                                seg.asignarHogar(player);
-                            } else if (msg.accion == 4) {
-                                seg.iniciarMineria(player);
-                            } else if (msg.accion == 5) {
-                                seg.iniciarTala(player);
-                            } else {
-                                seg.setModo(msg.accion);
-                            }
-                        } else {
-                            player.sendMessage(new TextComponentString(LangHelper.msg("es", "not_yours")));
+                            player.sendMessage(new TextComponentString(LangHelper.msg("es", "hired", seg.getCustomNameTag())));
                         }
+                        return;
+                    }
+
+                    if (!seg.esDueno(player)) {
+                        player.sendMessage(new TextComponentString(LangHelper.msg("es", "not_yours")));
+                        return;
+                    }
+
+                    switch (message.accion) {
+                        case 0:
+                        case 1:
+                        case 2:
+                            seg.setModo(message.accion);
+                            break;
+                        case 3:
+                            seg.asignarHogar(player);
+                            break;
+                        case 4:
+                            seg.iniciarMineria(player);
+                            break;
+                        case 5:
+                            seg.iniciarTala(player);
+                            break;
+                        case 10:
+                            if (!message.texto.trim().isEmpty()) {
+                                seg.setCustomNameTag(message.texto.trim());
+                                seg.setAlwaysRenderNameTag(true);
+                            }
+                            break;
+                        case 11:
+                            seg.setSlim("1".equals(message.texto));
+                            break;
                     }
                 }
             });
