@@ -1,14 +1,21 @@
 package com.seguidorpro.mod.compat;
 
 import com.seguidorpro.mod.entity.EntitySeguidor;
+import net.minecraft.init.Items;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemArmor;
+import net.minecraft.item.ItemAxe;
+import net.minecraft.item.ItemBow;
 import net.minecraft.item.ItemFood;
+import net.minecraft.item.ItemPickaxe;
+import net.minecraft.item.ItemShield;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.ItemSword;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.items.CapabilityItemHandler;
 import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.IItemHandlerModifiable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -21,8 +28,9 @@ public class UsefulBackpacksScanner {
         if (reg != null) {
             String dom = reg.getResourceDomain().toLowerCase();
             String path = reg.getResourcePath().toLowerCase();
-            if (dom.equals("usefulbackpacks") && path.contains("backpack")) return true;
-            if (path.contains("backpack") || path.contains("mochila")) return true;
+            if (dom.equals("usefulbackpacks") || path.contains("backpack") || path.contains("mochila")) {
+                return true;
+            }
         }
         return stack.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null);
     }
@@ -41,6 +49,23 @@ public class UsefulBackpacksScanner {
         return false;
     }
 
+    public static boolean tieneMochilaLlena(EntitySeguidor seg) {
+        if (seg == null) return false;
+        for (int i = 0; i < seg.baublesInv.getSizeInventory(); i++) {
+            ItemStack st = seg.baublesInv.getStackInSlot(i);
+            if (esMochilaUseful(st) && esMochilaLlena(st)) return true;
+        }
+        for (int i = 0; i < seg.equipo.getSizeInventory(); i++) {
+            ItemStack st = seg.equipo.getStackInSlot(i);
+            if (esMochilaUseful(st) && esMochilaLlena(st)) return true;
+        }
+        for (int i = 0; i < seg.mochila.getSizeInventory(); i++) {
+            ItemStack st = seg.mochila.getStackInSlot(i);
+            if (esMochilaUseful(st) && esMochilaLlena(st)) return true;
+        }
+        return false;
+    }
+
     public static ItemStack guardarEnMochila(EntitySeguidor seg, ItemStack stack) {
         return guardarEnMochilas(seg, stack);
     }
@@ -52,69 +77,38 @@ public class UsefulBackpacksScanner {
         for (int i = 0; i < seg.baublesInv.getSizeInventory(); i++) {
             ItemStack bp = seg.baublesInv.getStackInSlot(i);
             if (esMochilaUseful(bp)) {
-                restante = insertarEnMochilaStack(bp, restante);
+                restante = insertarEnMochila(bp, restante);
                 if (restante.isEmpty()) return ItemStack.EMPTY;
             }
         }
         for (int i = 0; i < seg.equipo.getSizeInventory(); i++) {
             ItemStack bp = seg.equipo.getStackInSlot(i);
             if (esMochilaUseful(bp)) {
-                restante = insertarEnMochilaStack(bp, restante);
+                restante = insertarEnMochila(bp, restante);
                 if (restante.isEmpty()) return ItemStack.EMPTY;
             }
         }
         for (int i = 0; i < seg.mochila.getSizeInventory(); i++) {
             ItemStack bp = seg.mochila.getStackInSlot(i);
             if (esMochilaUseful(bp)) {
-                restante = insertarEnMochilaStack(bp, restante);
+                restante = insertarEnMochila(bp, restante);
                 if (restante.isEmpty()) return ItemStack.EMPTY;
             }
         }
         return restante;
     }
 
-    private static ItemStack insertarEnMochilaStack(ItemStack mochilaStack, ItemStack itemAInsertar) {
-        if (!esMochilaUseful(mochilaStack) || itemAInsertar.isEmpty()) return itemAInsertar;
+    private static ItemStack insertarEnMochila(ItemStack mochilaStack, ItemStack aInsertar) {
+        if (!esMochilaUseful(mochilaStack) || aInsertar.isEmpty()) return aInsertar;
         IItemHandler handler = mochilaStack.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null);
-        if (handler == null) return itemAInsertar;
-        ItemStack restante = itemAInsertar.copy();
+        if (handler == null) return aInsertar;
+        ItemStack rem = aInsertar.copy();
         for (int i = 0; i < handler.getSlots(); i++) {
-            restante = handler.insertItem(i, restante, false);
-            if (restante.isEmpty()) break;
+            rem = handler.insertItem(i, rem, false);
+            if (rem.isEmpty()) break;
         }
         sincronizarNBTMochila(mochilaStack, handler);
-        return restante;
-    }
-
-    private static void sincronizarNBTMochila(ItemStack mochilaStack, IItemHandler handler) {
-        NBTTagCompound root = mochilaStack.getTagCompound();
-        if (root == null) root = new NBTTagCompound();
-        NBTTagList list = new NBTTagList();
-        for (int i = 0; i < handler.getSlots(); i++) {
-            ItemStack st = handler.getStackInSlot(i);
-            if (!st.isEmpty()) {
-                NBTTagCompound tag = new NBTTagCompound();
-                tag.setByte("Slot", (byte) i);
-                st.writeToNBT(tag);
-                list.appendTag(tag);
-            }
-        }
-        root.setTag("Inventory", list);
-        root.setTag("Items", list.copy());
-        mochilaStack.setTagCompound(root);
-    }
-
-    public static List<ItemStack> obtenerContenidoMochila(ItemStack mochilaStack) {
-        List<ItemStack> lista = new ArrayList<ItemStack>();
-        if (!esMochilaUseful(mochilaStack)) return lista;
-        IItemHandler handler = mochilaStack.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null);
-        if (handler != null) {
-            for (int i = 0; i < handler.getSlots(); i++) {
-                ItemStack st = handler.getStackInSlot(i);
-                if (!st.isEmpty()) lista.add(st.copy());
-            }
-        }
-        return lista;
+        return rem;
     }
 
     public static boolean esMochilaLlena(ItemStack mochilaStack) {
@@ -128,87 +122,96 @@ public class UsefulBackpacksScanner {
         return true;
     }
 
-    public static boolean todasMochilasLlenas(EntitySeguidor seg) {
-        boolean tieneAlguna = false;
-        for (int i = 0; i < seg.baublesInv.getSizeInventory(); i++) {
-            ItemStack st = seg.baublesInv.getStackInSlot(i);
-            if (esMochilaUseful(st)) {
-                tieneAlguna = true;
-                if (!esMochilaLlena(st)) return false;
-            }
+    public static List<ItemStack> obtenerContenidoMochila(ItemStack mochilaStack) {
+        List<ItemStack> lista = new ArrayList<ItemStack>();
+        if (!esMochilaUseful(mochilaStack)) return lista;
+        IItemHandler handler = mochilaStack.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null);
+        if (handler == null) return lista;
+        for (int i = 0; i < handler.getSlots(); i++) {
+            ItemStack st = handler.getStackInSlot(i);
+            if (!st.isEmpty()) lista.add(st.copy());
         }
-        for (int i = 0; i < seg.equipo.getSizeInventory(); i++) {
-            ItemStack st = seg.equipo.getStackInSlot(i);
-            if (esMochilaUseful(st)) {
-                tieneAlguna = true;
-                if (!esMochilaLlena(st)) return false;
-            }
-        }
-        for (int i = 0; i < seg.mochila.getSizeInventory(); i++) {
-            ItemStack st = seg.mochila.getStackInSlot(i);
-            if (esMochilaUseful(st)) {
-                tieneAlguna = true;
-                if (!esMochilaLlena(st)) return false;
-            }
-        }
-        return tieneAlguna;
+        return lista;
     }
 
     public static boolean extraerHuesosDeMochilas(EntitySeguidor seg) {
-        return !extraerPorCondicion(seg, 0).isEmpty();
+        return extraerPorCondicion(seg, 0);
     }
 
-    public static ItemStack extraerComidaDeMochilas(EntitySeguidor seg) {
+    public static boolean extraerComidaDeMochilas(EntitySeguidor seg) {
         return extraerPorCondicion(seg, 1);
     }
 
-    public static void extraerHerramientaOArmaDeMochilas(EntitySeguidor seg) {
-        extraerPorCondicion(seg, 2);
+    public static boolean extraerHerramientaOArmaDeMochilas(EntitySeguidor seg) {
+        return extraerPorCondicion(seg, 2);
     }
 
-    public static void extraerHerramientaOArmaDeMochilas(EntitySeguidor seg, int tipo) {
-        extraerPorCondicion(seg, 2);
+    public static boolean extraerHerramientaOArmaDeMochilas(EntitySeguidor seg, int tipo) {
+        return extraerPorCondicion(seg, tipo);
     }
 
-    private static ItemStack extraerPorCondicion(EntitySeguidor seg, int tipo) {
-        if (seg == null) return ItemStack.EMPTY;
-        List<ItemStack> contenedores = new ArrayList<ItemStack>();
-        for (int i = 0; i < seg.baublesInv.getSizeInventory(); i++) contenedores.add(seg.baublesInv.getStackInSlot(i));
-        for (int i = 0; i < seg.equipo.getSizeInventory(); i++) contenedores.add(seg.equipo.getStackInSlot(i));
-        for (int i = 0; i < seg.mochila.getSizeInventory(); i++) contenedores.add(seg.mochila.getStackInSlot(i));
+    private static boolean extraerPorCondicion(EntitySeguidor seg, int tipo) {
+        if (seg == null) return false;
+        List<ItemStack> mochilas = new ArrayList<ItemStack>();
+        for (int i = 0; i < seg.baublesInv.getSizeInventory(); i++) {
+            ItemStack st = seg.baublesInv.getStackInSlot(i);
+            if (esMochilaUseful(st)) mochilas.add(st);
+        }
+        for (int i = 0; i < seg.equipo.getSizeInventory(); i++) {
+            ItemStack st = seg.equipo.getStackInSlot(i);
+            if (esMochilaUseful(st)) mochilas.add(st);
+        }
+        for (int i = 0; i < seg.mochila.getSizeInventory(); i++) {
+            ItemStack st = seg.mochila.getStackInSlot(i);
+            if (esMochilaUseful(st)) mochilas.add(st);
+        }
 
-        for (ItemStack mochilaStack : contenedores) {
-            if (!esMochilaUseful(mochilaStack)) continue;
+        for (ItemStack mochilaStack : mochilas) {
             IItemHandler handler = mochilaStack.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null);
             if (handler == null) continue;
             for (int i = 0; i < handler.getSlots(); i++) {
                 ItemStack candidato = handler.getStackInSlot(i);
                 if (candidato.isEmpty()) continue;
+                Item item = candidato.getItem();
                 boolean coincide = false;
-                if (tipo == 0 && candidato.getItem() == net.minecraft.init.Items.BONE) coincide = true;
-                else if (tipo == 1 && candidato.getItem() instanceof ItemFood) coincide = true;
-                else if (tipo == 2 && (candidato.getItem() instanceof net.minecraft.item.ItemSword
-                        || candidato.getItem() instanceof net.minecraft.item.ItemPickaxe
-                        || candidato.getItem() instanceof net.minecraft.item.ItemAxe
-                        || candidato.getItem() instanceof net.minecraft.item.ItemBow
-                        || candidato.getItem() instanceof net.minecraft.item.ItemShield
-                        || candidato.getItem() instanceof net.minecraft.item.ItemArmor
-                        || candidato.getItem() == net.minecraft.init.Items.ARROW)) coincide = true;
+                if (tipo == 0 && item == Items.BONE) coincide = true;
+                else if (tipo == 1 && item instanceof ItemFood) coincide = true;
+                else if (tipo == 2 && (item instanceof ItemSword || item instanceof ItemAxe || item instanceof ItemPickaxe || item instanceof ItemShield || item instanceof ItemBow || item == Items.ARROW || item instanceof ItemArmor)) coincide = true;
+                else if (tipo == 3 && item instanceof ItemPickaxe) coincide = true;
+                else if (tipo == 4 && item instanceof ItemAxe) coincide = true;
+                else if (tipo == 5 && (item instanceof ItemSword || item instanceof ItemAxe)) coincide = true;
+                else if (tipo == 6 && item instanceof ItemShield) coincide = true;
+                else if (tipo == 7 && item instanceof ItemArmor) coincide = true;
+                else if (tipo == 8 && item instanceof ItemBow) coincide = true;
+                else if (tipo == 9 && item == Items.ARROW) coincide = true;
 
                 if (coincide) {
-                    ItemStack extraido = handler.extractItem(i, tipo == 2 ? candidato.getCount() : 1, false);
+                    ItemStack extraido = handler.extractItem(i, tipo == 0 ? 1 : candidato.getCount(), false);
                     sincronizarNBTMochila(mochilaStack, handler);
                     if (!extraido.isEmpty()) {
-                        ItemStack sobrante = seg.guardarEnMochila(extraido.copy());
-                        if (!sobrante.isEmpty() && handler instanceof IItemHandlerModifiable) {
-                            handler.insertItem(i, sobrante, false);
-                            sincronizarNBTMochila(mochilaStack, handler);
-                        }
-                        return extraido;
+                        seg.guardarEnMochila(extraido);
+                        return true;
                     }
                 }
             }
         }
-        return ItemStack.EMPTY;
+        return false;
+    }
+
+    private static void sincronizarNBTMochila(ItemStack mochilaStack, IItemHandler handler) {
+        if (!mochilaStack.hasTagCompound()) mochilaStack.setTagCompound(new NBTTagCompound());
+        NBTTagCompound root = mochilaStack.getTagCompound();
+        NBTTagList items = new NBTTagList();
+        for (int i = 0; i < handler.getSlots(); i++) {
+            ItemStack st = handler.getStackInSlot(i);
+            if (!st.isEmpty()) {
+                NBTTagCompound tag = new NBTTagCompound();
+                tag.setByte("Slot", (byte) i);
+                st.writeToNBT(tag);
+                items.appendTag(tag);
+            }
+        }
+        root.setTag("Inventory", items);
+        root.setTag("Items", items.copy());
     }
 }
