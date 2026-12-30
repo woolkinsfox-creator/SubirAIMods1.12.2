@@ -256,10 +256,8 @@ public class EntitySeguidor extends EntityCreature {
             return;
         }
 
-        // Procesar comida o ir a dormir si no tiene comida para curarse
         procesarComidaYDescanso();
 
-        // Recoger XP y objetos del suelo si no esta durmiendo
         if (!estaDurmiendo()) {
             AxisAlignedBB pickBox = this.getEntityBoundingBox().grow(3.0D);
             List<EntityXPOrb> orbes = this.world.getEntitiesWithinAABB(EntityXPOrb.class, pickBox);
@@ -288,7 +286,6 @@ public class EntitySeguidor extends EntityCreature {
 
             EntityPlayer dueno = this.world.getPlayerEntityByUUID(duenoId);
 
-            // Sincronizar sueno cuando el dueno duerme
             if (dueno != null && dueno.isPlayerSleeping()) {
                 yendoADormirPorDueno = true;
             } else if (yendoADormirPorDueno) {
@@ -349,7 +346,6 @@ public class EntitySeguidor extends EntityCreature {
         BlockPos camaDestino = obtenerCamaParaDormir(dueno);
         if (camaDestino == null) {
             if (yendoADormirPorCuracion && this.ticksExisted % 20 == 0) {
-                // Si no hay cama disponible pero necesita curarse sin comida, descansa en el suelo recuperando vida lentamente
                 super.setHealth(Math.min(this.getMaxHealth(), this.getHealth() + 1.0F));
                 if (this.getHealth() >= this.getMaxHealth()) {
                     yendoADormirPorCuracion = false;
