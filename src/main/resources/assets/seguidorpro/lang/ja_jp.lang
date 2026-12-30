@@ -22,3 +22,6 @@ msg.seguidorpro.full_hp=%s no tairyoku ga kanzen ni kaifuku shimashita.
 msg.seguidorpro.no_food_sleep=%s: Shokuryo ga nai tame, nete kaifuku shimasu.
 msg.seguidorpro.using_backpack=%s: Inventory ga ippai no tame, backpack ni shuno shimasu.
 msg.seguidorpro.all_full=%s: Inventory to subete no backpack ga ippai desu!
+msg.seguidorpro.give_food=%s: Onaka ga sukimashita ka? Tabemono wo douzo.
+msg.seguidorpro.bp_contents=Backpack nakami:
+msg.seguidorpro.bp_empty=Kara no backpack

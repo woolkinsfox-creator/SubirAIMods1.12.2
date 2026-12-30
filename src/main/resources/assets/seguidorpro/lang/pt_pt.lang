@@ -22,3 +22,6 @@ msg.seguidorpro.full_hp=%s terminou de regenerar toda a sua vida.
 msg.seguidorpro.no_food_sleep=%s: Nao tenho comida, vou dormir para me curar.
 msg.seguidorpro.using_backpack=%s: Meu inventario encheu, guardando itens na mochila.
 msg.seguidorpro.all_full=%s: Meu inventario e todas as mochilas estao completamente cheios!
+msg.seguidorpro.give_food=%s: Voce esta com fome! Pegue um pouco de comida.
+msg.seguidorpro.bp_contents=Conteudo da mochila:
+msg.seguidorpro.bp_empty=Mochila vazia
