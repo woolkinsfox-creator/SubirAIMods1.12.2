@@ -17,7 +17,7 @@ import net.minecraftforge.oredict.OreDictionary;
 public class ModBlockScanner {
 
     public static boolean isFallingTreeLoaded() {
-        return Loader.isModLoaded("fallingtree") || Loader.isModLoaded("falling_tree");
+        return Loader.isModLoaded("fallingtree");
     }
 
     public static boolean esMineral(World world, BlockPos pos) {
@@ -29,12 +29,13 @@ public class ModBlockScanner {
         if (reg != null) {
             String path = reg.getResourcePath().toLowerCase();
             if (path.contains("ore") || path.contains("mena")) return true;
+            if (path.contains("ore")) return true;
         }
         try {
             ItemStack stack = new ItemStack(block, 1, block.getMetaFromState(state));
             if (!stack.isEmpty()) {
                 for (int id : OreDictionary.getOreIDs(stack)) {
-                    String name = OreDictionary.getOreName(id).toLowerCase();
+                    String name = OreDictionary.getOreName(id);
                     if (name.startsWith("ore")) return true;
                 }
             }
@@ -60,11 +61,15 @@ public class ModBlockScanner {
     }
 
     public static boolean esArbol(World world, BlockPos pos) {
+        return esArbolReal(world, pos);
+    }
+
+    public static boolean esArbolReal(World world, BlockPos pos) {
         if (!esTroncoNatural(world, pos)) return false;
         boolean tieneHojas = false;
-        for (int dy = -2; dy <= 18; dy++) {
-            for (int dx = -4; dx <= 4; dx++) {
-                for (int dz = -4; dz <= 4; dz++) {
+        for (int dy = 0; dy <= 18; dy++) {
+            for (int dx = -2; dx <= 2; dx++) {
+                for (int dz = -2; dz <= 2; dz++) {
                     BlockPos p = pos.add(dx, dy, dz);
                     IBlockState st = world.getBlockState(p);
                     Block b = st.getBlock();
@@ -76,10 +81,6 @@ public class ModBlockScanner {
             }
         }
         return tieneHojas;
-    }
-
-    public static boolean esArbolReal(World world, BlockPos pos) {
-        return esArbol(world, pos);
     }
 
     public static BlockPos obtenerTroncoBase(World world, BlockPos pos) {
