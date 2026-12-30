@@ -41,6 +41,14 @@ public class SkinManagerSeguidor {
         tiempoInvocacion = System.currentTimeMillis();
     }
 
+    public static boolean consumirProximaInvocacion() {
+        if (invocandoReciente && (System.currentTimeMillis() - tiempoInvocacion) < 5000L) {
+            invocandoReciente = false;
+            return true;
+        }
+        return false;
+    }
+
     @SubscribeEvent
     public void onEntityJoin(EntityJoinWorldEvent event) {
         if (!event.getWorld().isRemote) return;
@@ -48,8 +56,7 @@ public class SkinManagerSeguidor {
         final EntitySeguidor seg = (EntitySeguidor) event.getEntity();
         UUID id = seg.getUniqueID();
 
-        if (invocandoReciente && (System.currentTimeMillis() - tiempoInvocacion) < 5000L && !YA_PREGUNTADOS.contains(id)) {
-            invocandoReciente = false;
+        if (consumirProximaInvocacion() && !YA_PREGUNTADOS.contains(id)) {
             YA_PREGUNTADOS.add(id);
             abrirBuscadorSkin(id);
         }
