@@ -34,7 +34,6 @@ import net.minecraft.util.EnumParticleTypes;
 import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.text.TextComponentString;
 import net.minecraft.world.World;
@@ -76,7 +75,6 @@ public class EntitySeguidor extends EntityCreature {
     private boolean yendoADormirPorCuracion = false;
     private boolean yendoADormirPorDueno = false;
 
-    // Tacticas de combate estilo Guard Villagers con escudo
     private int ticksBloqueo = 0;
     private int cooldownEsquive = 0;
     private int direccionStrafe = 1;
@@ -207,7 +205,6 @@ public class EntitySeguidor extends EntityCreature {
     @Override
     public boolean attackEntityAsMob(Entity entityIn) {
         if (estaRecuperando() || estaDurmiendo()) return false;
-        // Baja el escudo un instante para dar el golpe y vuelve a cubrirse si tiene escudo
         setBloqueando(false);
         this.swingArm(EnumHand.MAIN_HAND);
         float dmg = (float) this.getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE).getAttributeValue();
@@ -226,7 +223,6 @@ public class EntitySeguidor extends EntityCreature {
         double dz = this.posZ - objetivo.posZ;
         double dist = Math.sqrt(dx * dx + dz * dz);
         if (dist > 0.01D) {
-            // Movimiento lateral + pequeno retroceso tactico estilo Guard Villagers
             double perpX = (-dz / dist) * direccionStrafe * 0.42D;
             double perpZ = (dx / dist) * direccionStrafe * 0.42D;
             double backX = (dx / dist) * 0.25D;
@@ -257,7 +253,6 @@ public class EntitySeguidor extends EntityCreature {
             yendoADormirPorDueno = false;
         }
 
-        // Bloqueo y esquive con escudo frente a ataques bloqueables
         if (tieneEscudoEquipado() && !source.isUnblockable() && amount > 0.0F) {
             Entity atacante = source.getTrueSource();
             boolean puedeBloquear = true;
@@ -265,7 +260,6 @@ public class EntitySeguidor extends EntityCreature {
                 Vec3d mirada = this.getLook(1.0F);
                 Vec3d dirAtacante = new Vec3d(atacante.posX - this.posX, 0.0D, atacante.posZ - this.posZ).normalize();
                 double dot = mirada.x * dirAtacante.x + mirada.z * dirAtacante.z;
-                // Si el ataque viene por la espalda y no estaba ya en guardia, 35% de probabilidad de girar a tiempo
                 if (dot < -0.3D && !estaBloqueando() && this.rand.nextFloat() > 0.35F) {
                     puedeBloquear = false;
                 }
@@ -340,13 +334,13 @@ public class EntitySeguidor extends EntityCreature {
             }
         }
 
-        // Guardia tactica con escudo frente a enemigos cercanos o flechas entrantes
         if (tieneEscudoEquipado() && !estaRecuperando() && !estaDurmiendo() && getModo() != 1) {
             EntityLivingBase objetivo = this.getAttackTarget();
             List<EntityArrow> flechas = this.world.getEntitiesWithinAABB(EntityArrow.class, this.getEntityBoundingBox().grow(5.0D));
             boolean flechaCerca = false;
             for (EntityArrow f : flechas) {
-                if (!f.inGround && f.shootingEntity != this) {
+                double velSq = f.motionX * f.motionX + f.motionY * f.motionY + f.motionZ * f.motionZ;
+                if (velSq > 0.05D && f.shootingEntity != this) {
                     flechaCerca = true;
                     break;
                 }
@@ -755,7 +749,6 @@ public class EntitySeguidor extends EntityCreature {
         }
     }
 
-    // Tala estilo FallingTree destruyendo exclusivamente los troncos conectados del arbol (sin tocar hojas)
     private void talarSoloTroncosArbol(BlockPos inicio) {
         Queue<BlockPos> cola = new LinkedList<BlockPos>();
         Set<BlockPos> visitados = new HashSet<BlockPos>();
