@@ -2,12 +2,7 @@ package com.seguidorpro.mod.entity;
 
 import com.google.common.base.Optional;
 import com.seguidorpro.mod.SeguidorMod;
-import com.seguidorpro.mod.compat.BaublesScanner;
-import com.seguidorpro.mod.compat.EquipmentScanner;
-import com.seguidorpro.mod.compat.LangHelper;
-import com.seguidorpro.mod.compat.MascotaScanner;
-import com.seguidorpro.mod.compat.ModBlockScanner;
-import com.seguidorpro.mod.compat.UsefulBackpacksScanner;
+import com.seguidorpro.mod.compat.*;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockBed;
 import net.minecraft.block.state.IBlockState;
@@ -30,14 +25,8 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.network.datasync.*;
 import net.minecraft.pathfinding.PathNodeType;
-import net.minecraft.util.DamageSource;
-import net.minecraft.util.EnumHand;
-import net.minecraft.util.EnumParticleTypes;
-import net.minecraft.util.SoundCategory;
-import net.minecraft.util.math.AxisAlignedBB;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.*;
+import net.minecraft.util.math.*;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 import java.util.*;
@@ -59,30 +48,14 @@ public class EntitySeguidor extends EntityCreature {
     public final InventoryBasic equipo = new InventoryBasic("Equipo", false, 6);
     public final InventoryBasic baublesInv = new InventoryBasic("Baubles", false, 7);
 
-    private BlockPos puntoBase;
-    private BlockPos camaHogar;
-    private BlockPos objetivoBloque;
-    private int xpAcumulada = 0;
-    private int cooldownTrabajo = 0;
-    private int progresoPicado = 0;
-
-    private int ticksComiendo = 0;
-    private int slotComidaActual = -1;
+    private BlockPos puntoBase, camaHogar, objetivoBloque, bloqueEscape;
+    private int xpAcumulada = 0, cooldownTrabajo = 0, progresoPicado = 0, ticksEscape = 0;
+    private int ticksComiendo = 0, slotComidaActual = -1;
     private ItemStack itemManoRespaldo = ItemStack.EMPTY;
-
-    private boolean yendoADormirPorCuracion = false;
-    private boolean yendoADormirPorDueno = false;
-
-    private int ticksBloqueo = 0;
-    private int cooldownEsquive = 0;
-    private int direccionStrafe = 1;
-
-    private int ticksTensandoArco = 0;
-    private int cooldownDisparo = 0;
-
-    private boolean avisoMochilaUsada = false;
-    private boolean avisoTodoLleno = false;
-    private int cooldownDarComida = 0;
+    private boolean yendoADormirPorCuracion = false, yendoADormirPorDueno = false;
+    private int ticksBloqueo = 0, cooldownEsquive = 0, direccionStrafe = 1;
+    private int ticksTensandoArco = 0, cooldownDisparo = 0, cooldownDarComida = 0;
+    private boolean avisoMochilaUsada = false, avisoTodoLleno = false;
 
     public EntitySeguidor(World worldIn) {
         super(worldIn);
@@ -100,9 +73,7 @@ public class EntitySeguidor extends EntityCreature {
         this.setItemStackToSlot(EntityEquipmentSlot.CHEST, equipo.getStackInSlot(1));
         this.setItemStackToSlot(EntityEquipmentSlot.LEGS, equipo.getStackInSlot(2));
         this.setItemStackToSlot(EntityEquipmentSlot.FEET, equipo.getStackInSlot(3));
-        if (ticksComiendo <= 0) {
-            this.setItemStackToSlot(EntityEquipmentSlot.MAINHAND, equipo.getStackInSlot(4));
-        }
+        if (ticksComiendo <= 0) this.setItemStackToSlot(EntityEquipmentSlot.MAINHAND, equipo.getStackInSlot(4));
         this.setItemStackToSlot(EntityEquipmentSlot.OFFHAND, equipo.getStackInSlot(5));
     }
 
@@ -152,8 +123,7 @@ public class EntitySeguidor extends EntityCreature {
             @Override
             protected boolean isSuitableTarget(EntityLivingBase target, boolean includeInvincibles) {
                 if (target == null || estaRecuperando() || getModo() == 1 || estaDurmiendo()) return false;
-                if (!(target instanceof IMob)) return false;
-                if (target instanceof EntityPlayer || target instanceof EntitySeguidor) return false;
+                if (!(target instanceof IMob) || target instanceof EntityPlayer || target instanceof EntitySeguidor) return false;
                 return super.isSuitableTarget(target, includeInvincibles);
             }
         });
@@ -161,16 +131,10 @@ public class EntitySeguidor extends EntityCreature {
 
     public boolean estaTensandoArco() { return this.dataManager.get(TENSANDO_ARCO); }
     private void setTensandoArco(boolean val) { this.dataManager.set(TENSANDO_ARCO, val); }
-    public boolean tieneEscudoEquipado() {
-        ItemStack off = equipo.getStackInSlot(5);
-        ItemStack main = equipo.getStackInSlot(4);
-        return (!off.isEmpty() && off.getItem() instanceof ItemShield) || (!main.isEmpty() && main.getItem() instanceof ItemShield);
-    }
+    public boolean tieneEscudoEquipado() { return equipo.getStackInSlot(5).getItem() instanceof ItemShield || equipo.getStackInSlot(4).getItem() instanceof ItemShield; }
     private ItemStack getEscudoEquipado() {
-        ItemStack off = equipo.getStackInSlot(5);
-        if (!off.isEmpty() && off.getItem() instanceof ItemShield) return off;
-        ItemStack main = equipo.getStackInSlot(4);
-        if (!main.isEmpty() && main.getItem() instanceof ItemShield) return main;
+        if (equipo.getStackInSlot(5).getItem() instanceof ItemShield) return equipo.getStackInSlot(5);
+        if (equipo.getStackInSlot(4).getItem() instanceof ItemShield) return equipo.getStackInSlot(4);
         return ItemStack.EMPTY;
     }
     public boolean estaBloqueando() { return this.dataManager.get(BLOQUEANDO); }
@@ -213,14 +177,11 @@ public class EntitySeguidor extends EntityCreature {
 
     private void ejecutarPasoEsquive(Entity objetivo) {
         if (objetivo == null || cooldownEsquive > 0) return;
-        double dx = this.posX - objetivo.posX;
-        double dz = this.posZ - objetivo.posZ;
+        double dx = this.posX - objetivo.posX, dz = this.posZ - objetivo.posZ;
         double dist = Math.sqrt(dx * dx + dz * dz);
         if (dist > 0.01D) {
-            double perpX = (-dz / dist) * direccionStrafe * 0.42D;
-            double perpZ = (dx / dist) * direccionStrafe * 0.42D;
-            this.motionX += perpX + (dx / dist) * 0.25D;
-            this.motionZ += perpZ + (dz / dist) * 0.25D;
+            this.motionX += (-dz / dist) * direccionStrafe * 0.42D + (dx / dist) * 0.25D;
+            this.motionZ += (dx / dist) * direccionStrafe * 0.42D + (dz / dist) * 0.25D;
             this.velocityChanged = true;
             direccionStrafe = -direccionStrafe;
             cooldownEsquive = 18;
@@ -249,9 +210,7 @@ public class EntitySeguidor extends EntityCreature {
             if (atacante != null) {
                 Vec3d mirada = this.getLook(1.0F);
                 Vec3d dir = new Vec3d(atacante.posX - this.posX, 0.0D, atacante.posZ - this.posZ).normalize();
-                if (mirada.x * dir.x + mirada.z * dir.z < -0.3D && !estaBloqueando() && this.rand.nextFloat() > 0.35F) {
-                    puedeBloquear = false;
-                }
+                if (mirada.x * dir.x + mirada.z * dir.z < -0.3D && !estaBloqueando() && this.rand.nextFloat() > 0.35F) puedeBloquear = false;
             }
             if (puedeBloquear) {
                 setBloqueando(true);
@@ -316,9 +275,7 @@ public class EntitySeguidor extends EntityCreature {
             if (ticksBloqueo == 0 && this.getAttackTarget() == null) setBloqueando(false);
         }
 
-        if (this.ticksExisted % 20 == 0) {
-            EquipmentScanner.equiparMejorArmadura(this);
-        }
+        if (this.ticksExisted % 20 == 0) EquipmentScanner.equiparMejorArmadura(this);
 
         if (estaRecuperando()) {
             this.setAttackTarget(null);
@@ -339,22 +296,19 @@ public class EntitySeguidor extends EntityCreature {
 
         gestionarCombateDistanciaOCuerpo();
         procesarComidaYDescanso();
-
-        if (this.ticksExisted % 80 == 0) {
-            organizarInventarioAutomaticamente();
-        }
+        if (this.ticksExisted % 80 == 0) organizarInventarioAutomaticamente();
 
         UUID duenoId = getDuenoUUID();
         EntityPlayer dueno = (isContratado() && duenoId != null) ? this.world.getPlayerEntityByUUID(duenoId) : null;
 
-        if (!estaDurmiendo()) {
-            recogerObjetosYOrbesCercanos(dueno);
-        }
+        if (!estaDurmiendo()) recogerObjetosYOrbesCercanos(dueno);
 
         if (isContratado() && duenoId != null) {
+            int modo = getModo();
             if (this.ticksExisted % 20 == 0 && !estaDurmiendo()) {
                 MascotaScanner.revisarMascotas(this);
                 alimentarDuenoSiTieneHambre(dueno);
+                WolfCompanionScanner.gestionarLobos(this, dueno, modo == 1);
             }
 
             if (dueno != null && dueno.isPlayerSleeping()) {
@@ -373,14 +327,8 @@ public class EntitySeguidor extends EntityCreature {
 
             this.setSneaking(dueno != null && dueno.isSneaking());
 
-            int modo = getModo();
             if (modo == 0 && dueno != null) {
-                double dist = this.getDistanceSq(dueno);
-                if (dist > 400.0D) {
-                    this.setPositionAndUpdate(dueno.posX, dueno.posY, dueno.posZ);
-                } else if (dist > 16.0D && this.getAttackTarget() == null) {
-                    this.getNavigator().tryMoveToEntityLiving(dueno, dueno.isSneaking() ? 0.8D : 1.25D);
-                }
+                seguirConEscape(dueno);
             } else if (modo == 1) {
                 this.setAttackTarget(null);
                 this.getNavigator().clearPath();
@@ -391,17 +339,52 @@ public class EntitySeguidor extends EntityCreature {
                     this.setPositionAndUpdate(puntoBase.getX() + 0.5D, puntoBase.getY(), puntoBase.getZ() + 0.5D);
                 }
             } else if (modo == 2 && puntoBase != null && this.getAttackTarget() == null) {
-                if (this.getDistanceSq(puntoBase) > 144.0D) {
-                    this.getNavigator().tryMoveToXYZ(puntoBase.getX(), puntoBase.getY(), puntoBase.getZ(), 1.0D);
-                }
+                if (this.getDistanceSq(puntoBase) > 144.0D) this.getNavigator().tryMoveToXYZ(puntoBase.getX(), puntoBase.getY(), puntoBase.getZ(), 1.0D);
             } else if (modo == 3 && camaHogar != null && this.getAttackTarget() == null) {
-                if (this.getDistanceSq(camaHogar) > 4.0D) {
-                    this.getNavigator().tryMoveToXYZ(camaHogar.getX() + 0.5D, camaHogar.getY(), camaHogar.getZ() + 0.5D, 1.0D);
-                }
+                if (this.getDistanceSq(camaHogar) > 4.0D) this.getNavigator().tryMoveToXYZ(camaHogar.getX() + 0.5D, camaHogar.getY(), camaHogar.getZ() + 0.5D, 1.0D);
             } else if (modo == 4) {
                 ejecutarMineria();
             } else if (modo == 5) {
                 ejecutarTala();
+            }
+        }
+    }
+
+    private void seguirConEscape(EntityPlayer dueno) {
+        double dist = this.getDistanceSq(dueno);
+        if (dist > 625.0D) {
+            bloqueEscape = null;
+            ticksEscape = 0;
+            this.setPositionAndUpdate(dueno.posX, dueno.posY, dueno.posZ);
+            return;
+        }
+        if (dist <= 16.0D) {
+            bloqueEscape = null;
+            ticksEscape = 0;
+            return;
+        }
+        if (this.getAttackTarget() != null) return;
+
+        if (bloqueEscape != null) {
+            if (this.world.isAirBlock(bloqueEscape) || this.getDistanceSq(bloqueEscape) > 25.0D) {
+                bloqueEscape = null;
+                ticksEscape = 0;
+            } else {
+                ticksEscape++;
+                if (EscapeMiningHelper.picarBloqueEncierro(this, bloqueEscape, ticksEscape)) {
+                    bloqueEscape = null;
+                    ticksEscape = 0;
+                }
+                return;
+            }
+        }
+
+        boolean moviendo = this.getNavigator().tryMoveToEntityLiving(dueno, dueno.isSneaking() ? 0.8D : 1.25D);
+        if (!moviendo || this.ticksExisted % 20 == 0) {
+            BlockPos enc = EscapeMiningHelper.buscarBloqueEncierro(this, dueno);
+            if (enc != null) {
+                bloqueEscape = enc;
+                ticksEscape = 0;
             }
         }
     }
@@ -423,7 +406,6 @@ public class EntitySeguidor extends EntityCreature {
             this.getLookHelper().setLookPositionWithEntity(objetivo, 30.0F, 30.0F);
             setBloqueando(false);
             setTensandoArco(true);
-
             if (cooldownDisparo <= 0) {
                 ticksTensandoArco++;
                 if (ticksTensandoArco >= 20) {
@@ -437,15 +419,11 @@ public class EntitySeguidor extends EntityCreature {
             setTensandoArco(false);
             ticksTensandoArco = 0;
             EquipmentScanner.equiparMejorCombate(this);
-
             if (tieneEscudoEquipado()) {
                 List<EntityArrow> flechas = this.world.getEntitiesWithinAABB(EntityArrow.class, this.getEntityBoundingBox().grow(5.0D));
                 boolean flechaCerca = false;
                 for (EntityArrow f : flechas) {
-                    if ((f.motionX * f.motionX + f.motionY * f.motionY + f.motionZ * f.motionZ) > 0.05D && f.shootingEntity != this) {
-                        flechaCerca = true;
-                        break;
-                    }
+                    if ((f.motionX * f.motionX + f.motionY * f.motionY + f.motionZ * f.motionZ) > 0.05D && f.shootingEntity != this) { flechaCerca = true; break; }
                 }
                 if (flechaCerca || (distSq < 12.0D && this.hurtTime > 0)) {
                     setBloqueando(true);
@@ -461,26 +439,19 @@ public class EntitySeguidor extends EntityCreature {
     private void dispararFlecha(EntityLivingBase objetivo) {
         ItemStack arco = equipo.getStackInSlot(4);
         if (!(arco.getItem() instanceof ItemBow)) return;
-
-        boolean tieneInfinito = EnchantmentHelper.getEnchantmentLevel(Enchantments.INFINITY, arco) > 0;
-        ItemStack flechaStack = tieneInfinito ? new ItemStack(Items.ARROW) : EquipmentScanner.consumirFlecha(this);
-        if (flechaStack.isEmpty()) return;
+        boolean inf = EnchantmentHelper.getEnchantmentLevel(Enchantments.INFINITY, arco) > 0;
+        ItemStack fl = inf ? new ItemStack(Items.ARROW) : EquipmentScanner.consumirFlecha(this);
+        if (fl.isEmpty()) return;
 
         EntityArrow flecha = new EntityTippedArrow(this.world, this);
-        double dx = objetivo.posX - this.posX;
-        double dy = objetivo.getEntityBoundingBox().minY + (double)(objetivo.height / 3.0F) - flecha.posY;
-        double dz = objetivo.posZ - this.posZ;
-        double distHoriz = (double) MathHelper.sqrt(dx * dx + dz * dz);
-
-        flecha.shoot(dx, dy + distHoriz * 0.20000000298023224D, dz, 1.6F, 4.0F);
-
-        int power = EnchantmentHelper.getEnchantmentLevel(Enchantments.POWER, arco);
-        if (power > 0) flecha.setDamage(flecha.getDamage() + (double) power * 0.5D + 0.5D);
-        int punch = EnchantmentHelper.getEnchantmentLevel(Enchantments.PUNCH, arco);
-        if (punch > 0) flecha.setKnockbackStrength(punch);
+        double dx = objetivo.posX - this.posX, dy = objetivo.getEntityBoundingBox().minY + (double)(objetivo.height / 3.0F) - flecha.posY, dz = objetivo.posZ - this.posZ;
+        flecha.shoot(dx, dy + (double) MathHelper.sqrt(dx * dx + dz * dz) * 0.2D, dz, 1.6F, 4.0F);
+        int pw = EnchantmentHelper.getEnchantmentLevel(Enchantments.POWER, arco);
+        if (pw > 0) flecha.setDamage(flecha.getDamage() + (double) pw * 0.5D + 0.5D);
+        int pn = EnchantmentHelper.getEnchantmentLevel(Enchantments.PUNCH, arco);
+        if (pn > 0) flecha.setKnockbackStrength(pn);
         if (EnchantmentHelper.getEnchantmentLevel(Enchantments.FLAME, arco) > 0) flecha.setFire(100);
-        if (tieneInfinito) flecha.pickupStatus = EntityArrow.PickupStatus.CREATIVE_ONLY;
-
+        if (inf) flecha.pickupStatus = EntityArrow.PickupStatus.CREATIVE_ONLY;
         arco.damageItem(1, this);
         this.playSound(SoundEvents.ENTITY_SKELETON_SHOOT, 1.0F, 1.0F / (this.getRNG().nextFloat() * 0.4F + 0.8F));
         this.world.spawnEntity(flecha);
@@ -489,42 +460,29 @@ public class EntitySeguidor extends EntityCreature {
     private void recogerObjetosYOrbesCercanos(EntityPlayer dueno) {
         AxisAlignedBB pickBox = this.getEntityBoundingBox().grow(3.0D);
         for (EntityXPOrb orb : this.world.getEntitiesWithinAABB(EntityXPOrb.class, pickBox)) {
-            if (!orb.isDead) {
-                ganarXP(orb.getXpValue());
-                orb.setDead();
-            }
+            if (!orb.isDead) { ganarXP(orb.getXpValue()); orb.setDead(); }
         }
         for (EntityItem it : this.world.getEntitiesWithinAABB(EntityItem.class, pickBox)) {
             if (!it.isDead && !it.cannotPickup()) {
                 ItemStack sobrante = guardarEnMochila(it.getItem().copy());
-                if (sobrante.isEmpty()) it.setDead();
-                else it.setItem(sobrante);
+                if (sobrante.isEmpty()) it.setDead(); else it.setItem(sobrante);
             }
         }
-
         if (getModo() != 1 && this.getAttackTarget() == null && !avisoTodoLleno) {
-            EntityItem itemObjetivo = buscarItemTirado10x10(this.getPosition());
-            if (itemObjetivo == null && dueno != null && this.getDistanceSq(dueno) <= 400.0D) {
-                itemObjetivo = buscarItemTirado10x10(dueno.getPosition());
-            }
-            if (itemObjetivo != null) {
-                this.getNavigator().tryMoveToEntityLiving(itemObjetivo, 1.25D);
-            }
+            EntityItem obj = buscarItemTirado10x10(this.getPosition());
+            if (obj == null && dueno != null && this.getDistanceSq(dueno) <= 400.0D) obj = buscarItemTirado10x10(dueno.getPosition());
+            if (obj != null) this.getNavigator().tryMoveToEntityLiving(obj, 1.25D);
         }
     }
 
     private EntityItem buscarItemTirado10x10(BlockPos centro) {
-        AxisAlignedBB area = new AxisAlignedBB(centro).grow(5.0D, 3.0D, 5.0D);
         EntityItem mejor = null;
         double mejorDist = Double.MAX_VALUE;
-        for (EntityItem it : this.world.getEntitiesWithinAABB(EntityItem.class, area)) {
+        for (EntityItem it : this.world.getEntitiesWithinAABB(EntityItem.class, new AxisAlignedBB(centro).grow(5.0D, 3.0D, 5.0D))) {
             if (!it.isDead && !it.cannotPickup() && !it.getItem().isEmpty()) {
                 if (cooldownDarComida > 60 && it.getItem().getItem() instanceof ItemFood) continue;
                 double d = this.getDistanceSq(it);
-                if (d < mejorDist) {
-                    mejorDist = d;
-                    mejor = it;
-                }
+                if (d < mejorDist) { mejorDist = d; mejor = it; }
             }
         }
         return mejor;
@@ -545,17 +503,11 @@ public class EntitySeguidor extends EntityCreature {
             if (comida.isEmpty()) comida = UsefulBackpacksScanner.extraerComidaDeMochilas(this);
             if (!comida.isEmpty()) {
                 this.swingArm(EnumHand.MAIN_HAND);
-                double dx = dueno.posX - this.posX;
-                double dy = (dueno.posY + dueno.getEyeHeight()) - (this.posY + this.getEyeHeight());
-                double dz = dueno.posZ - this.posZ;
+                double dx = dueno.posX - this.posX, dy = (dueno.posY + dueno.getEyeHeight()) - (this.posY + this.getEyeHeight()), dz = dueno.posZ - this.posZ;
                 double dist = Math.sqrt(dx * dx + dz * dz);
                 EntityItem drop = new EntityItem(this.world, this.posX, this.posY + this.getEyeHeight() - 0.2D, this.posZ, comida);
                 drop.setPickupDelay(10);
-                if (dist > 0.05D) {
-                    drop.motionX = (dx / dist) * 0.35D;
-                    drop.motionY = Math.max(0.15D, (dy / dist) * 0.25D + 0.15D);
-                    drop.motionZ = (dz / dist) * 0.35D;
-                }
+                if (dist > 0.05D) { drop.motionX = (dx / dist) * 0.35D; drop.motionY = Math.max(0.15D, (dy / dist) * 0.25D + 0.15D); drop.motionZ = (dz / dist) * 0.35D; }
                 this.world.spawnEntity(drop);
                 cooldownDarComida = 120;
                 LangHelper.send(dueno, "give_food", this.getCustomNameTag());
@@ -568,36 +520,26 @@ public class EntitySeguidor extends EntityCreature {
         for (int i = 0; i < mochila.getSizeInventory(); i++) {
             ItemStack st = mochila.getStackInSlot(i);
             if (!st.isEmpty()) {
-                boolean fusionado = false;
+                boolean fus = false;
                 for (ItemStack ex : todos) {
                     if (ex.isItemEqual(st) && ItemStack.areItemStackTagsEqual(ex, st)) {
-                        int espacio = ex.getMaxStackSize() - ex.getCount();
-                        if (espacio > 0) {
-                            int mover = Math.min(espacio, st.getCount());
-                            ex.grow(mover);
-                            st.shrink(mover);
-                            if (st.isEmpty()) { fusionado = true; break; }
-                        }
+                        int esp = ex.getMaxStackSize() - ex.getCount();
+                        if (esp > 0) { int mv = Math.min(esp, st.getCount()); ex.grow(mv); st.shrink(mv); if (st.isEmpty()) { fus = true; break; } }
                     }
                 }
-                if (!fusionado && !st.isEmpty()) todos.add(st.copy());
+                if (!fus && !st.isEmpty()) todos.add(st.copy());
             }
             mochila.setInventorySlotContents(i, ItemStack.EMPTY);
         }
-
         Collections.sort(todos, new Comparator<ItemStack>() {
             @Override
             public int compare(ItemStack a, ItemStack b) {
                 int cA = obtenerCat(a), cB = obtenerCat(b);
                 if (cA != cB) return Integer.compare(cA, cB);
-                int n = a.getItem().getUnlocalizedName().compareTo(b.getItem().getUnlocalizedName());
-                return n != 0 ? n : Integer.compare(b.getCount(), a.getCount());
+                return a.getItem().getUnlocalizedName().compareTo(b.getItem().getUnlocalizedName());
             }
         });
-
-        for (int i = 0; i < todos.size() && i < mochila.getSizeInventory(); i++) {
-            mochila.setInventorySlotContents(i, todos.get(i));
-        }
+        for (int i = 0; i < todos.size() && i < mochila.getSizeInventory(); i++) mochila.setInventorySlotContents(i, todos.get(i));
         mochila.markDirty();
     }
 
@@ -621,25 +563,16 @@ public class EntitySeguidor extends EntityCreature {
             return;
         }
         if (estaDurmiendo()) {
-            this.motionX = 0;
-            this.motionZ = 0;
-            this.setAttackTarget(null);
-            this.getNavigator().clearPath();
+            this.motionX = 0; this.motionZ = 0; this.setAttackTarget(null); this.getNavigator().clearPath();
             this.setPosition(camaDestino.getX() + 0.5D, camaDestino.getY() + 0.6875D, camaDestino.getZ() + 0.5D);
             if (yendoADormirPorCuracion && this.ticksExisted % 20 == 0) {
                 float nv = Math.min(this.getMaxHealth(), this.getHealth() + 2.0F);
                 super.setHealth(nv);
-                if (nv >= this.getMaxHealth()) {
-                    yendoADormirPorCuracion = false;
-                    if (!yendoADormirPorDueno) setDurmiendo(false, camaDestino);
-                }
+                if (nv >= this.getMaxHealth()) { yendoADormirPorCuracion = false; if (!yendoADormirPorDueno) setDurmiendo(false, camaDestino); }
             }
         } else {
-            if (this.getDistanceSq(camaDestino) > 6.0D) {
-                this.getNavigator().tryMoveToXYZ(camaDestino.getX() + 0.5D, camaDestino.getY(), camaDestino.getZ() + 0.5D, 1.25D);
-            } else {
-                setDurmiendo(true, camaDestino);
-            }
+            if (this.getDistanceSq(camaDestino) > 6.0D) this.getNavigator().tryMoveToXYZ(camaDestino.getX() + 0.5D, camaDestino.getY(), camaDestino.getZ() + 0.5D, 1.25D);
+            else setDurmiendo(true, camaDestino);
         }
     }
 
@@ -648,25 +581,16 @@ public class EntitySeguidor extends EntityCreature {
         BlockPos enc = HogarScanner.buscarCamaEnHogar(this.world, this.getPosition(), 25);
         if (enc != null) { this.camaHogar = enc; return enc; }
         BlockPos centro = dueno != null ? dueno.getPosition() : this.getPosition();
-        for (int x = -15; x <= 15; x++) {
-            for (int y = -5; y <= 5; y++) {
-                for (int z = -15; z <= 15; z++) {
-                    BlockPos p = centro.add(x, y, z);
-                    IBlockState st = world.getBlockState(p);
-                    if (st.getBlock() instanceof BlockBed && st.getValue(BlockBed.PART) == BlockBed.EnumPartType.HEAD) {
-                        if (dueno == null || dueno.getDistanceSq(p) > 4.0D) return p;
-                    }
-                }
-            }
+        for (int x = -15; x <= 15; x++) for (int y = -5; y <= 5; y++) for (int z = -15; z <= 15; z++) {
+            BlockPos p = centro.add(x, y, z);
+            IBlockState st = world.getBlockState(p);
+            if (st.getBlock() instanceof BlockBed && st.getValue(BlockBed.PART) == BlockBed.EnumPartType.HEAD && (dueno == null || dueno.getDistanceSq(p) > 4.0D)) return p;
         }
         return null;
     }
 
     private boolean tieneComidaEnMochila() {
-        for (int i = 0; i < mochila.getSizeInventory(); i++) {
-            ItemStack st = mochila.getStackInSlot(i);
-            if (!st.isEmpty() && st.getItem() instanceof ItemFood) return true;
-        }
+        for (int i = 0; i < mochila.getSizeInventory(); i++) if (mochila.getStackInSlot(i).getItem() instanceof ItemFood) return true;
         return false;
     }
 
@@ -678,17 +602,14 @@ public class EntitySeguidor extends EntityCreature {
                 this.world.playSound(null, this.posX, this.posY, this.posZ, SoundEvents.ENTITY_GENERIC_EAT, SoundCategory.NEUTRAL, 0.7F, 1.0F);
                 if (this.world instanceof WorldServer && slotComidaActual >= 0) {
                     ItemStack comida = mochila.getStackInSlot(slotComidaActual);
-                    if (!comida.isEmpty()) {
-                        ((WorldServer) this.world).spawnParticle(EnumParticleTypes.ITEM_CRACK, this.posX, this.posY + this.getEyeHeight() - 0.1D, this.posZ, 3, 0.15D, 0.15D, 0.15D, 0.05D, Item.getIdFromItem(comida.getItem()), comida.getMetadata());
-                    }
+                    if (!comida.isEmpty()) ((WorldServer) this.world).spawnParticle(EnumParticleTypes.ITEM_CRACK, this.posX, this.posY + this.getEyeHeight() - 0.1D, this.posZ, 3, 0.15D, 0.15D, 0.15D, 0.05D, Item.getIdFromItem(comida.getItem()), comida.getMetadata());
                 }
             }
             if (ticksComiendo == 0) {
                 if (slotComidaActual >= 0) {
                     ItemStack comida = mochila.getStackInSlot(slotComidaActual);
                     if (!comida.isEmpty() && comida.getItem() instanceof ItemFood) {
-                        float cur = Math.max(2.0F, (float) ((ItemFood) comida.getItem()).getHealAmount(comida));
-                        super.setHealth(Math.min(this.getMaxHealth(), this.getHealth() + cur));
+                        super.setHealth(Math.min(this.getMaxHealth(), this.getHealth() + Math.max(2.0F, (float) ((ItemFood) comida.getItem()).getHealAmount(comida))));
                         comida.shrink(1);
                         if (comida.isEmpty()) mochila.setInventorySlotContents(slotComidaActual, ItemStack.EMPTY);
                         this.world.playSound(null, this.posX, this.posY, this.posZ, SoundEvents.ENTITY_PLAYER_BURP, SoundCategory.NEUTRAL, 0.6F, 1.0F);
@@ -699,7 +620,6 @@ public class EntitySeguidor extends EntityCreature {
             }
             return;
         }
-
         if (this.getHealth() <= this.getMaxHealth() - 3.0F && this.ticksExisted % 20 == 0) {
             if (!tieneComidaEnMochila()) {
                 ItemStack deBp = UsefulBackpacksScanner.extraerComidaDeMochilas(this);
@@ -710,11 +630,8 @@ public class EntitySeguidor extends EntityCreature {
                 for (int i = 0; i < mochila.getSizeInventory(); i++) {
                     ItemStack st = mochila.getStackInSlot(i);
                     if (!st.isEmpty() && st.getItem() instanceof ItemFood) {
-                        slotComidaActual = i;
-                        ticksComiendo = 24;
-                        itemManoRespaldo = equipo.getStackInSlot(4);
-                        ItemStack vis = st.copy();
-                        vis.setCount(1);
+                        slotComidaActual = i; ticksComiendo = 24; itemManoRespaldo = equipo.getStackInSlot(4);
+                        ItemStack vis = st.copy(); vis.setCount(1);
                         this.setItemStackToSlot(EntityEquipmentSlot.MAINHAND, vis);
                         this.swingArm(EnumHand.MAIN_HAND);
                         break;
@@ -728,25 +645,15 @@ public class EntitySeguidor extends EntityCreature {
     }
 
     public void iniciarMineria(EntityPlayer player) {
-        if (!EquipmentScanner.equiparMejorPico(this)) {
-            LangHelper.send(player, "no_pickaxe", this.getCustomNameTag());
-            return;
-        }
-        this.puntoBase = this.getPosition();
-        this.objetivoBloque = null;
-        this.progresoPicado = 0;
+        if (!EquipmentScanner.equiparMejorPico(this)) { LangHelper.send(player, "no_pickaxe", this.getCustomNameTag()); return; }
+        this.puntoBase = this.getPosition(); this.objetivoBloque = null; this.progresoPicado = 0;
         setModo(4);
         LangHelper.send(player, "mining_start", this.getCustomNameTag());
     }
 
     public void iniciarTala(EntityPlayer player) {
-        if (!EquipmentScanner.equiparMejorHacha(this)) {
-            LangHelper.send(player, "no_axe", this.getCustomNameTag());
-            return;
-        }
-        this.puntoBase = this.getPosition();
-        this.objetivoBloque = null;
-        this.progresoPicado = 0;
+        if (!EquipmentScanner.equiparMejorHacha(this)) { LangHelper.send(player, "no_axe", this.getCustomNameTag()); return; }
+        this.puntoBase = this.getPosition(); this.objetivoBloque = null; this.progresoPicado = 0;
         setModo(5);
         LangHelper.send(player, "chopping_start", this.getCustomNameTag());
     }
@@ -761,12 +668,8 @@ public class EntitySeguidor extends EntityCreature {
     }
 
     private void ejecutarMineria() {
-        if (!EquipmentScanner.equiparMejorPico(this)) {
-            LangHelper.send(getDueno(), "no_pickaxe", this.getCustomNameTag());
-            setModo(0);
-            return;
-        }
         if (cooldownTrabajo > 0) { cooldownTrabajo--; return; }
+
         if (objetivoBloque == null || !ModBlockScanner.esMineral(world, objetivoBloque)) {
             progresoPicado = 0;
             objetivoBloque = buscarBloqueExactoCercano(true, 6);
@@ -777,39 +680,41 @@ public class EntitySeguidor extends EntityCreature {
                 return;
             }
         }
-        if (this.getDistanceSq(objetivoBloque) > 20.0D) {
-            this.getNavigator().tryMoveToXYZ(objetivoBloque.getX() + 0.5D, objetivoBloque.getY(), objetivoBloque.getZ() + 0.5D, 1.2D);
+
+        if (!EquipmentScanner.equiparMejorPicoParaBloque(this, world, objetivoBloque)) {
+            if (!EquipmentScanner.equiparMejorPico(this)) {
+                LangHelper.send(getDueno(), "no_pickaxe", this.getCustomNameTag());
+                setModo(0);
+                return;
+            }
+        }
+
+        if (this.getDistanceSq(objetivoBloque) > 12.25D) {
+            this.getNavigator().tryMoveToXYZ(objetivoBloque.getX() + 0.5D, objetivoBloque.getY(), objetivoBloque.getZ() + 0.5D, 1.25D);
         } else {
             this.getNavigator().clearPath();
             progresoPicado++;
             if (progresoPicado % 4 == 1) mostrarAnimacionPicadoBloque(objetivoBloque);
-            if (progresoPicado >= 12) {
+            int ticksNecesarios = EquipmentScanner.calcularTicksMinadoBloque(this, world, objetivoBloque);
+            if (progresoPicado >= ticksNecesarios) {
                 world.destroyBlock(objetivoBloque, true);
                 equipo.getStackInSlot(4).damageItem(1, this);
                 objetivoBloque = null;
                 progresoPicado = 0;
-                cooldownTrabajo = 6;
+                cooldownTrabajo = 4;
             }
         }
     }
 
     private void ejecutarTala() {
-        if (!EquipmentScanner.equiparMejorHacha(this)) {
-            LangHelper.send(getDueno(), "no_axe", this.getCustomNameTag());
-            setModo(0);
-            return;
-        }
+        if (!EquipmentScanner.equiparMejorHacha(this)) { LangHelper.send(getDueno(), "no_axe", this.getCustomNameTag()); setModo(0); return; }
         if (cooldownTrabajo > 0) { cooldownTrabajo--; return; }
         if (objetivoBloque == null || !ModBlockScanner.esTroncoNatural(world, objetivoBloque)) {
             progresoPicado = 0;
             BlockPos encontrado = buscarBloqueExactoCercano(false, 12);
             if (encontrado == null) encontrado = buscarBloqueCercano(false, 35);
             objetivoBloque = (encontrado != null) ? ModBlockScanner.obtenerTroncoBase(world, encontrado) : null;
-            if (objetivoBloque == null) {
-                LangHelper.send(getDueno(), "chopping_done", this.getCustomNameTag());
-                setModo(0);
-                return;
-            }
+            if (objetivoBloque == null) { LangHelper.send(getDueno(), "chopping_done", this.getCustomNameTag()); setModo(0); return; }
         }
         if (this.getDistanceSq(objetivoBloque) > 16.0D) {
             this.getNavigator().tryMoveToXYZ(objetivoBloque.getX() + 0.5D, objetivoBloque.getY(), objetivoBloque.getZ() + 0.5D, 1.2D);
@@ -833,52 +738,34 @@ public class EntitySeguidor extends EntityCreature {
         cola.add(baseTronco);
         visitados.add(baseTronco);
         int rotos = 0;
-
         while (!cola.isEmpty() && rotos < 200) {
             BlockPos actual = cola.poll();
             if (ModBlockScanner.esTroncoNatural(world, actual)) {
                 world.destroyBlock(actual, true);
                 equipo.getStackInSlot(4).damageItem(1, this);
                 rotos++;
-                for (int dx = -1; dx <= 1; dx++) {
-                    for (int dy = 0; dy <= 1; dy++) {
-                        for (int dz = -1; dz <= 1; dz++) {
-                            BlockPos v = actual.add(dx, dy, dz);
-                            if (!visitados.contains(v) && ModBlockScanner.esTroncoNatural(world, v)) {
-                                visitados.add(v);
-                                cola.add(v);
-                            }
-                        }
-                    }
+                for (int dx = -1; dx <= 1; dx++) for (int dy = 0; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
+                    BlockPos v = actual.add(dx, dy, dz);
+                    if (!visitados.contains(v) && ModBlockScanner.esTroncoNatural(world, v)) { visitados.add(v); cola.add(v); }
                 }
-                for (int hx = -3; hx <= 3; hx++) {
-                    for (int hy = 0; hy <= 3; hy++) {
-                        for (int hz = -3; hz <= 3; hz++) {
-                            BlockPos hp = actual.add(hx, hy, hz);
-                            if (ModBlockScanner.esHojaNatural(world, hp)) hojas.add(hp);
-                        }
-                    }
+                for (int hx = -3; hx <= 3; hx++) for (int hy = 0; hy <= 3; hy++) for (int hz = -3; hz <= 3; hz++) {
+                    BlockPos hp = actual.add(hx, hy, hz);
+                    if (ModBlockScanner.esHojaNatural(world, hp)) hojas.add(hp);
                 }
             }
         }
-        for (BlockPos h : hojas) {
-            if (ModBlockScanner.esHojaNatural(world, h)) world.destroyBlock(h, true);
-        }
+        for (BlockPos h : hojas) if (ModBlockScanner.esHojaNatural(world, h)) world.destroyBlock(h, true);
     }
 
     private BlockPos buscarBloqueExactoCercano(boolean buscarMineral, int radio) {
         BlockPos centro = this.getPosition();
         BlockPos mejor = null;
         double mejorDist = Double.MAX_VALUE;
-        for (int x = -radio; x <= radio; x++) {
-            for (int y = -radio; y <= radio; y++) {
-                for (int z = -radio; z <= radio; z++) {
-                    BlockPos pos = centro.add(x, y, z);
-                    if (buscarMineral ? ModBlockScanner.esMineral(world, pos) : ModBlockScanner.esArbolReal(world, pos)) {
-                        double d = this.getDistanceSq(pos);
-                        if (d < mejorDist) { mejorDist = d; mejor = pos; }
-                    }
-                }
+        for (int x = -radio; x <= radio; x++) for (int y = -radio; y <= radio; y++) for (int z = -radio; z <= radio; z++) {
+            BlockPos pos = centro.add(x, y, z);
+            if (buscarMineral ? ModBlockScanner.esMineral(world, pos) : ModBlockScanner.esArbolReal(world, pos)) {
+                double d = this.getDistanceSq(pos);
+                if (d < mejorDist) { mejorDist = d; mejor = pos; }
             }
         }
         return mejor;
@@ -890,15 +777,11 @@ public class EntitySeguidor extends EntityCreature {
         double mejorDist = Double.MAX_VALUE;
         int minY = buscarMineral ? Math.max(1, origen.getY() - 35) : Math.max(1, origen.getY() - 5);
         int maxY = buscarMineral ? Math.min(255, origen.getY() + 20) : Math.min(255, origen.getY() + 25);
-        for (int x = -radioHorizontal; x <= radioHorizontal; x += 2) {
-            for (int z = -radioHorizontal; z <= radioHorizontal; z += 2) {
-                for (int y = minY; y <= maxY; y++) {
-                    BlockPos pos = new BlockPos(origen.getX() + x, y, origen.getZ() + z);
-                    if (buscarMineral ? ModBlockScanner.esMineral(world, pos) : ModBlockScanner.esArbolReal(world, pos)) {
-                        double d = this.getDistanceSq(pos);
-                        if (d < mejorDist) { mejorDist = d; mejor = pos; }
-                    }
-                }
+        for (int x = -radioHorizontal; x <= radioHorizontal; x += 2) for (int z = -radioHorizontal; z <= radioHorizontal; z += 2) for (int y = minY; y <= maxY; y++) {
+            BlockPos pos = new BlockPos(origen.getX() + x, y, origen.getZ() + z);
+            if (buscarMineral ? ModBlockScanner.esMineral(world, pos) : ModBlockScanner.esArbolReal(world, pos)) {
+                double d = this.getDistanceSq(pos);
+                if (d < mejorDist) { mejorDist = d; mejor = pos; }
             }
         }
         return mejor;
@@ -906,63 +789,37 @@ public class EntitySeguidor extends EntityCreature {
 
     public ItemStack guardarEnMochila(ItemStack stack) {
         if (stack.isEmpty()) return ItemStack.EMPTY;
-
         for (int i = 0; i < mochila.getSizeInventory(); i++) {
             ItemStack slot = mochila.getStackInSlot(i);
             if (!slot.isEmpty() && slot.isItemEqual(stack) && ItemStack.areItemStackTagsEqual(slot, stack)) {
-                int espacio = slot.getMaxStackSize() - slot.getCount();
-                if (espacio > 0) {
-                    int mover = Math.min(espacio, stack.getCount());
-                    slot.grow(mover);
-                    stack.shrink(mover);
-                    if (stack.isEmpty()) { avisoTodoLleno = false; return ItemStack.EMPTY; }
-                }
+                int esp = slot.getMaxStackSize() - slot.getCount();
+                if (esp > 0) { int mv = Math.min(esp, stack.getCount()); slot.grow(mv); stack.shrink(mv); if (stack.isEmpty()) { avisoTodoLleno = false; return ItemStack.EMPTY; } }
             }
         }
         for (int i = 0; i < mochila.getSizeInventory(); i++) {
-            if (mochila.getStackInSlot(i).isEmpty()) {
-                mochila.setInventorySlotContents(i, stack.copy());
-                avisoTodoLleno = false;
-                return ItemStack.EMPTY;
-            }
+            if (mochila.getStackInSlot(i).isEmpty()) { mochila.setInventorySlotContents(i, stack.copy()); avisoTodoLleno = false; return ItemStack.EMPTY; }
         }
-
         ItemStack antes = stack.copy();
         ItemStack despues = UsefulBackpacksScanner.guardarEnMochilasUseful(this, stack);
         if (despues.getCount() < antes.getCount()) {
-            if (!avisoMochilaUsada) {
-                avisoMochilaUsada = true;
-                LangHelper.send(getDueno(), "using_backpack", this.getCustomNameTag());
-            }
+            if (!avisoMochilaUsada) { avisoMochilaUsada = true; LangHelper.send(getDueno(), "using_backpack", this.getCustomNameTag()); }
             if (despues.isEmpty()) { avisoTodoLleno = false; return ItemStack.EMPTY; }
         }
-        stack = despues;
-
-        if (!stack.isEmpty() && !avisoTodoLleno) {
-            avisoTodoLleno = true;
-            LangHelper.send(getDueno(), "all_full", this.getCustomNameTag());
-        }
-        return stack;
+        if (!despues.isEmpty() && !avisoTodoLleno) { avisoTodoLleno = true; LangHelper.send(getDueno(), "all_full", this.getCustomNameTag()); }
+        return despues;
     }
 
     public void asignarHogar(EntityPlayer player) {
         BlockPos enc = HogarScanner.buscarCamaEnHogar(this.world, this.getPosition(), 20);
-        if (enc != null) {
-            this.camaHogar = enc;
-            this.puntoBase = enc;
-            setModo(3);
-            LangHelper.send(player, "home_set", this.getCustomNameTag(), enc.getX(), enc.getY(), enc.getZ());
-        } else {
-            LangHelper.send(player, "home_not_found", this.getCustomNameTag());
-        }
+        if (enc != null) { this.camaHogar = enc; this.puntoBase = enc; setModo(3); LangHelper.send(player, "home_set", this.getCustomNameTag(), enc.getX(), enc.getY(), enc.getZ()); }
+        else LangHelper.send(player, "home_not_found", this.getCustomNameTag());
     }
 
     public void ganarXP(int cantidad) {
         this.xpAcumulada += cantidad;
         int nivelActual = getNivelXP();
-        int necesario = nivelActual * 20;
-        if (this.xpAcumulada >= necesario) {
-            this.xpAcumulada -= necesario;
+        if (this.xpAcumulada >= nivelActual * 20) {
+            this.xpAcumulada -= nivelActual * 20;
             int nuevoNivel = nivelActual + 1;
             this.dataManager.set(NIVEL_XP, nuevoNivel);
             this.getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(20.0D + (nuevoNivel - 1) * 2.0D);
@@ -975,20 +832,10 @@ public class EntitySeguidor extends EntityCreature {
     @Override
     public boolean processInteract(EntityPlayer player, EnumHand hand) {
         if (hand == EnumHand.MAIN_HAND) {
-            if (!isContratado()) {
-                player.openGui(SeguidorMod.instance, 0, world, this.getEntityId(), 0, 0);
-                return true;
-            }
-            if (!esDueno(player)) {
-                LangHelper.send(player, "private");
-                return true;
-            }
+            if (!isContratado()) { player.openGui(SeguidorMod.instance, 0, world, this.getEntityId(), 0, 0); return true; }
+            if (!esDueno(player)) { LangHelper.send(player, "private"); return true; }
             if (estaDurmiendo()) {
-                if (!world.isRemote) {
-                    setDurmiendo(false, getCamaActual());
-                    yendoADormirPorCuracion = false;
-                    yendoADormirPorDueno = false;
-                }
+                if (!world.isRemote) { setDurmiendo(false, getCamaActual()); yendoADormirPorCuracion = false; yendoADormirPorDueno = false; }
                 return true;
             }
             if (player.isSneaking()) {
@@ -1017,17 +864,18 @@ public class EntitySeguidor extends EntityCreature {
     public void setContratado(boolean val, EntityPlayer player) {
         if (isContratado() && !esDueno(player)) return;
         this.dataManager.set(CONTRATADO, val);
-        if (val && player != null) {
-            this.dataManager.set(DUENO_UUID, Optional.of(player.getUniqueID()));
-            this.puntoBase = this.getPosition();
-        }
+        if (val && player != null) { this.dataManager.set(DUENO_UUID, Optional.of(player.getUniqueID())); this.puntoBase = this.getPosition(); }
     }
 
     public int getModo() { return this.dataManager.get(MODO); }
     public void setModo(int modo) {
         this.dataManager.set(MODO, modo);
         if (modo == 1 || modo == 2) this.puntoBase = this.getPosition();
-        if (modo == 1) { this.setAttackTarget(null); this.getNavigator().clearPath(); }
+        if (modo == 1) {
+            this.setAttackTarget(null);
+            this.getNavigator().clearPath();
+            WolfCompanionScanner.gestionarLobos(this, getDueno(), true);
+        }
     }
 
     @Override
@@ -1071,12 +919,7 @@ public class EntitySeguidor extends EntityCreature {
         NBTTagList list = new NBTTagList();
         for (int i = 0; i < inv.getSizeInventory(); i++) {
             ItemStack st = inv.getStackInSlot(i);
-            if (!st.isEmpty()) {
-                NBTTagCompound tag = new NBTTagCompound();
-                tag.setByte("Slot", (byte) i);
-                st.writeToNBT(tag);
-                list.appendTag(tag);
-            }
+            if (!st.isEmpty()) { NBTTagCompound tag = new NBTTagCompound(); tag.setByte("Slot", (byte) i); st.writeToNBT(tag); list.appendTag(tag); }
         }
         root.setTag(key, list);
     }
