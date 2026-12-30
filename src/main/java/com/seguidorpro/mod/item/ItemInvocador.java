@@ -3,6 +3,7 @@ package com.seguidorpro.mod.item;
 import com.seguidorpro.mod.SeguidorMod;
 import com.seguidorpro.mod.compat.LangHelper;
 import com.seguidorpro.mod.entity.EntitySeguidor;
+import com.seguidorpro.mod.network.PacketAbrirSkinAlInvocar;
 import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -42,7 +43,7 @@ public class ItemInvocador extends Item {
             worldIn.spawnEntity(seg);
             stack.damageItem(1, player);
             if (player instanceof EntityPlayerMP) {
-                SeguidorMod.network.sendTo(new com.seguidorpro.mod.network.PacketAbrirSkinAlInvocar(seg.getUniqueID()), (EntityPlayerMP) player);
+                SeguidorMod.network.sendTo(new PacketAbrirSkinAlInvocar(seg.getUniqueID()), (EntityPlayerMP) player);
             }
         }
         return EnumActionResult.SUCCESS;
