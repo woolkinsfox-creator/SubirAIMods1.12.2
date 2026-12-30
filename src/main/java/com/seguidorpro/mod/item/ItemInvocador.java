@@ -1,10 +1,11 @@
 package com.seguidorpro.mod.item;
 
 import com.seguidorpro.mod.SeguidorMod;
-import com.seguidorpro.mod.client.SkinManagerSeguidor;
+import com.seguidorpro.mod.compat.LangHelper;
 import com.seguidorpro.mod.entity.EntitySeguidor;
 import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumActionResult;
@@ -23,6 +24,15 @@ public class ItemInvocador extends Item {
     }
 
     @Override
+    public String getItemStackDisplayName(ItemStack stack) {
+        String lang = LangHelper.getLangCode();
+        if (lang.startsWith("en")) return "Follower Summoner (5 Uses)";
+        if (lang.startsWith("pt")) return "Invocador de Seguidor (5 Usos)";
+        if (lang.startsWith("ja")) return "Follower Summoner (5)";
+        return "Invocador de Seguidor (5 Usos)";
+    }
+
+    @Override
     public EnumActionResult onItemUse(EntityPlayer player, World worldIn, BlockPos pos, EnumHand hand, EnumFacing facing, float hitX, float hitY, float hitZ) {
         ItemStack stack = player.getHeldItem(hand);
         if (!worldIn.isRemote) {
@@ -31,8 +41,9 @@ public class ItemInvocador extends Item {
             seg.setPosition(spawnPos.getX() + 0.5D, spawnPos.getY(), spawnPos.getZ() + 0.5D);
             worldIn.spawnEntity(seg);
             stack.damageItem(1, player);
-        } else {
-            SkinManagerSeguidor.marcarProximoInvocado();
+            if (player instanceof EntityPlayerMP) {
+                SeguidorMod.network.sendTo(new com.seguidorpro.mod.network.PacketAbrirSkinAlInvocar(seg.getUniqueID()), (EntityPlayerMP) player);
+            }
         }
         return EnumActionResult.SUCCESS;
     }
