@@ -1,0 +1,6 @@
+item.invocador_seguidor.name=フォロワー召喚アイテム (残り5回)
+item.seguidorpro.invocador_seguidor.name=フォロワー召喚アイテム (残り5回)
+entity.seguidorpro.seguidor.name=フォロワー
+entity.seguidor.name=フォロワー
+key.seguidorpro.menu=フォロワーメニュー
+key.categories.seguidorpro=Seguidor Pro AI

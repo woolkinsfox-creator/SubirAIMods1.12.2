@@ -1,4 +1,6 @@
-item.invocador_seguidor.name=Invocador de Seguidor (5 Usos)
-entity.seguidorpro.seguidor.name=Seguidor
-key.seguidorpro.menu=Menu del Seguidor
+item.invocador_seguidor.name=Follower Summoner (5 Uses)
+item.seguidorpro.invocador_seguidor.name=Follower Summoner (5 Uses)
+entity.seguidorpro.seguidor.name=Follower
+entity.seguidor.name=Follower
+key.seguidorpro.menu=Follower Menu
 key.categories.seguidorpro=Seguidor Pro AI
