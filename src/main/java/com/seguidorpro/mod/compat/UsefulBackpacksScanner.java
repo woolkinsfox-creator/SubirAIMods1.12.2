@@ -2,19 +2,19 @@ package com.seguidorpro.mod.compat;
 
 import com.seguidorpro.mod.entity.EntitySeguidor;
 import net.minecraft.inventory.InventoryBasic;
+import net.minecraft.item.ItemFood;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.common.util.Constants;
+import net.minecraftforge.common.util.INBTSerializable;
 import net.minecraftforge.items.CapabilityItemHandler;
 import net.minecraftforge.items.IItemHandler;
+import java.util.ArrayList;
+import java.util.List;
 
 public class UsefulBackpacksScanner {
-
-    public static boolean isUsefulBackpacksLoaded() {
-        return true;
-    }
 
     public static boolean esMochilaUseful(ItemStack stack) {
         if (stack.isEmpty()) return false;
@@ -74,6 +74,69 @@ public class UsefulBackpacksScanner {
         return rem;
     }
 
+    public static ItemStack extraerComidaDeMochilas(EntitySeguidor seg) {
+        ItemStack comida = extraerComidaDeInventario(seg.baublesInv);
+        if (!comida.isEmpty()) return comida;
+
+        ItemStack off = seg.equipo.getStackInSlot(5);
+        if (esMochilaUseful(off)) {
+            comida = extraerComidaDeUnaMochila(off);
+            if (!comida.isEmpty()) {
+                seg.equipo.markDirty();
+                return comida;
+            }
+        }
+
+        return extraerComidaDeInventario(seg.mochila);
+    }
+
+    private static ItemStack extraerComidaDeInventario(InventoryBasic inv) {
+        for (int i = 0; i < inv.getSizeInventory(); i++) {
+            ItemStack bp = inv.getStackInSlot(i);
+            if (esMochilaUseful(bp)) {
+                ItemStack food = extraerComidaDeUnaMochila(bp);
+                if (!food.isEmpty()) {
+                    inv.markDirty();
+                    return food;
+                }
+            }
+        }
+        return ItemStack.EMPTY;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ItemStack extraerComidaDeUnaMochila(ItemStack backpack) {
+        if (backpack.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null)) {
+            IItemHandler handler = backpack.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null);
+            if (handler != null) {
+                for (int slot = 0; slot < handler.getSlots(); slot++) {
+                    ItemStack st = handler.getStackInSlot(slot);
+                    if (!st.isEmpty() && st.getItem() instanceof ItemFood) {
+                        ItemStack extraido = handler.extractItem(slot, 1, false);
+                        sincronizarCapabilityConNBT(backpack, handler);
+                        return extraido;
+                    }
+                }
+            }
+        }
+        return ItemStack.EMPTY;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void sincronizarCapabilityConNBT(ItemStack backpack, IItemHandler handler) {
+        if (handler instanceof INBTSerializable) {
+            NBTTagCompound root = backpack.getTagCompound();
+            if (root == null) {
+                root = new NBTTagCompound();
+                backpack.setTagCompound(root);
+            }
+            net.minecraft.nbt.NBTBase nbt = ((INBTSerializable<net.minecraft.nbt.NBTBase>) handler).serializeNBT();
+            if (nbt instanceof NBTTagCompound) {
+                root.setTag("Inventory", (NBTTagCompound) nbt);
+            }
+        }
+    }
+
     private static ItemStack insertarEnUnaMochila(ItemStack backpack, ItemStack stackToInsert) {
         if (backpack.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null)) {
             IItemHandler handler = backpack.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null);
@@ -81,8 +144,9 @@ public class UsefulBackpacksScanner {
                 ItemStack rem = stackToInsert.copy();
                 for (int slot = 0; slot < handler.getSlots(); slot++) {
                     rem = handler.insertItem(slot, rem, false);
-                    if (rem.isEmpty()) return ItemStack.EMPTY;
+                    if (rem.isEmpty()) break;
                 }
+                sincronizarCapabilityConNBT(backpack, handler);
                 return rem;
             }
         }
@@ -151,5 +215,38 @@ public class UsefulBackpacksScanner {
         root.setTag("Inventory", invTag);
 
         return rem;
+    }
+
+    public static List<ItemStack> obtenerContenidoMochila(ItemStack backpack) {
+        List<ItemStack> lista = new ArrayList<ItemStack>();
+        if (!esMochilaUseful(backpack)) return lista;
+
+        if (backpack.hasCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null)) {
+            IItemHandler handler = backpack.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null);
+            if (handler != null) {
+                for (int i = 0; i < handler.getSlots(); i++) {
+                    ItemStack st = handler.getStackInSlot(i);
+                    if (!st.isEmpty()) {
+                        lista.add(st.copy());
+                    }
+                }
+                if (!lista.isEmpty()) return lista;
+            }
+        }
+
+        NBTTagCompound root = backpack.getTagCompound();
+        if (root != null && root.hasKey("Inventory", Constants.NBT.TAG_COMPOUND)) {
+            NBTTagCompound invTag = root.getCompoundTag("Inventory");
+            if (invTag.hasKey("Items", Constants.NBT.TAG_LIST)) {
+                NBTTagList itemsList = invTag.getTagList("Items", Constants.NBT.TAG_COMPOUND);
+                for (int j = 0; j < itemsList.tagCount(); j++) {
+                    ItemStack st = new ItemStack(itemsList.getCompoundTagAt(j));
+                    if (!st.isEmpty()) {
+                        lista.add(st);
+                    }
+                }
+            }
+        }
+        return lista;
     }
 }
