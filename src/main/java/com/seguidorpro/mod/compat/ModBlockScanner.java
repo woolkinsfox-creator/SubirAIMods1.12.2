@@ -28,7 +28,7 @@ public class ModBlockScanner {
         ResourceLocation reg = block.getRegistryName();
         if (reg != null) {
             String path = reg.getResourcePath().toLowerCase();
-            if (path.contains("ore") || path.contains("mena")) return true;
+            if (path.endsWith("_ore") || path.contains("ore_")) return true;
         }
         try {
             ItemStack stack = new ItemStack(block, 1, block.getMetaFromState(state));
@@ -52,33 +52,43 @@ public class ModBlockScanner {
         ResourceLocation reg = block.getRegistryName();
         if (reg != null) {
             String path = reg.getResourcePath().toLowerCase();
-            if ((path.contains("log") || path.contains("tronco")) && !path.contains("plank")) return true;
-        }
-        return false;
-    }
-
-    public static boolean esArbol(World world, BlockPos pos) {
-        if (!esTroncoNatural(world, pos)) return false;
-        BlockPos base = obtenerTroncoBase(world, pos);
-        for (int y = 1; y <= 14; y++) {
-            BlockPos arriba = base.up(y);
-            if (esTroncoNatural(world, arriba)) {
-                for (int dx = -2; dx <= 2; dx++) {
-                    for (int dz = -2; dz <= 2; dz++) {
-                        BlockPos h = arriba.add(dx, 0, dz);
-                        IBlockState st = world.getBlockState(h);
-                        if (st.getBlock() instanceof BlockLeaves || st.getBlock().isLeaves(st, world, h)) {
-                            return true;
-                        }
-                    }
-                }
+            if ((path.contains("log") || path.contains("wood") || path.contains("tronco")) && !path.contains("plank")) {
+                return true;
             }
         }
         return false;
     }
 
+    public static boolean esArbol(World world, BlockPos pos) {
+        return esArbolReal(world, pos);
+    }
+
     public static boolean esArbolReal(World world, BlockPos pos) {
-        return esArbol(world, pos);
+        if (!esTroncoNatural(world, pos)) return false;
+        boolean tieneHojas = false;
+        BlockPos base = obtenerTroncoBase(world, pos);
+        for (int y = 0; y <= 24; y++) {
+            BlockPos arriba = base.up(y);
+            if (!esTroncoNatural(world, arriba) && y > 2) break;
+            for (int dx = -2; dx <= 2; dx++) {
+                for (int dz = -2; dz <= 2; dz++) {
+                    BlockPos p = arriba.add(dx, 0, dz);
+                    IBlockState st = world.getBlockState(p);
+                    if (st.getBlock() instanceof BlockPlanks || st.getBlock() instanceof BlockDoor) return false;
+                    if (st.getBlock() instanceof BlockLeaves || st.getBlock().isLeaves(st, world, p)) {
+                        tieneHojas = true;
+                    }
+                }
+            }
+        }
+        return tieneHojas;
+    }
+
+    public static boolean esParteDeArbol(World world, BlockPos pos) {
+        if (world == null || pos == null || world.isAirBlock(pos)) return false;
+        if (esTroncoNatural(world, pos)) return true;
+        IBlockState st = world.getBlockState(pos);
+        return st.getBlock() instanceof BlockLeaves || st.getBlock().isLeaves(st, world, pos);
     }
 
     public static BlockPos obtenerTroncoBase(World world, BlockPos pos) {
@@ -87,12 +97,5 @@ public class ModBlockScanner {
             actual = actual.down();
         }
         return actual;
-    }
-
-    public static boolean esParteDeArbol(World world, BlockPos pos) {
-        if (world == null || pos == null || world.isAirBlock(pos)) return false;
-        if (esTroncoNatural(world, pos)) return true;
-        IBlockState st = world.getBlockState(pos);
-        return st.getBlock() instanceof BlockLeaves || st.getBlock().isLeaves(st, world, pos);
     }
 }
