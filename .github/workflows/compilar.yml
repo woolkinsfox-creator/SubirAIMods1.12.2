@@ -1,0 +1,33 @@
+name: Compilar Mod 1.12.2
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar codigo del repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 8 con Cache
+        uses: actions/setup-java@v4
+        with:
+          java-version: '8'
+          distribution: 'temurin'
+          cache: 'gradle'
+
+      - name: Dar permisos a gradlew
+        run: chmod +x gradlew
+
+      - name: Compilar Mod en la nube
+        run: ./gradlew build
+
+      - name: Subir archivo JAR compilado
+        uses: actions/upload-artifact@v4
+        with:
+          name: SeguidorPro-1.12.2-Parte1-JAR
+          path: build/libs/*.jar
