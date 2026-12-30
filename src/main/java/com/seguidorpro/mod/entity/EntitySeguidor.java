@@ -1,6 +1,7 @@
 package com.seguidorpro.mod.entity;
 
 import com.google.common.base.Optional;
+import com.google.common.base.Predicate;
 import com.seguidorpro.mod.SeguidorMod;
 import com.seguidorpro.mod.compat.BaublesScanner;
 import com.seguidorpro.mod.compat.MascotaScanner;
@@ -98,7 +99,12 @@ public class EntitySeguidor extends EntityCreature {
         this.tasks.addTask(2, new EntityAIAttackMelee(this, 1.2D, false));
         this.tasks.addTask(3, new EntityAIWanderAvoidWater(this, 0.8D));
         this.tasks.addTask(4, new EntityAIWatchClosest(this, EntityPlayer.class, 8.0F));
-        this.targetTasks.addTask(1, new EntityAINearestAttackableTarget<EntityLiving>(this, EntityLiving.class, 10, true, false, e -> !estaMuerto() && e instanceof IMob && !(e instanceof EntityPlayer) && !(e instanceof EntitySeguidor) && this.getDistanceSq(e) <= 100.0D));
+        this.targetTasks.addTask(1, new EntityAINearestAttackableTarget<EntityLiving>(this, EntityLiving.class, 10, true, false, new Predicate<EntityLiving>() {
+            @Override
+            public boolean apply(EntityLiving e) {
+                return e != null && !estaMuerto() && e instanceof IMob && !(e instanceof EntityPlayer) && !(e instanceof EntitySeguidor) && getDistanceSq(e) <= 100.0D;
+            }
+        }));
     }
 
     @Override
@@ -163,7 +169,6 @@ public class EntitySeguidor extends EntityCreature {
             return;
         }
 
-        // Recoger XP y objetos del suelo
         AxisAlignedBB pickBox = this.getEntityBoundingBox().grow(3.0D);
         List<EntityXPOrb> orbes = this.world.getEntitiesWithinAABB(EntityXPOrb.class, pickBox);
         for (EntityXPOrb orb : orbes) {
