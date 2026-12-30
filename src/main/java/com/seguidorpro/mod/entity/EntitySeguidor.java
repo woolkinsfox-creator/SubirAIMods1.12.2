@@ -3,8 +3,10 @@ package com.seguidorpro.mod.entity;
 import com.google.common.base.Optional;
 import com.seguidorpro.mod.SeguidorMod;
 import com.seguidorpro.mod.compat.BaublesScanner;
+import com.seguidorpro.mod.compat.EquipmentScanner;
 import com.seguidorpro.mod.compat.MascotaScanner;
 import com.seguidorpro.mod.compat.ModBlockScanner;
+import com.seguidorpro.mod.compat.UsefulBackpacksScanner;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockBed;
 import net.minecraft.block.state.IBlockState;
@@ -19,9 +21,7 @@ import net.minecraft.init.Items;
 import net.minecraft.init.SoundEvents;
 import net.minecraft.inventory.EntityEquipmentSlot;
 import net.minecraft.inventory.InventoryBasic;
-import net.minecraft.item.ItemAxe;
 import net.minecraft.item.ItemFood;
-import net.minecraft.item.ItemPickaxe;
 import net.minecraft.item.ItemShield;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -35,7 +35,7 @@ import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
-import net.minecraft.util.text.TextComponentString;
+import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 import java.util.HashSet;
@@ -78,6 +78,9 @@ public class EntitySeguidor extends EntityCreature {
     private int ticksBloqueo = 0;
     private int cooldownEsquive = 0;
     private int direccionStrafe = 1;
+
+    private boolean avisoMochilaUsada = false;
+    private boolean avisoTodoLleno = false;
 
     public EntitySeguidor(World worldIn) {
         super(worldIn);
@@ -205,6 +208,7 @@ public class EntitySeguidor extends EntityCreature {
     @Override
     public boolean attackEntityAsMob(Entity entityIn) {
         if (estaRecuperando() || estaDurmiendo()) return false;
+        EquipmentScanner.equiparMejorCombate(this);
         setBloqueando(false);
         this.swingArm(EnumHand.MAIN_HAND);
         float dmg = (float) this.getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE).getAttributeValue();
@@ -238,6 +242,9 @@ public class EntitySeguidor extends EntityCreature {
     @Override
     public void setAttackTarget(EntityLivingBase entitylivingbaseIn) {
         if (estaRecuperando() || getModo() == 1 || estaDurmiendo() || entitylivingbaseIn instanceof EntityPlayer || entitylivingbaseIn instanceof EntitySeguidor) return;
+        if (entitylivingbaseIn != null) {
+            EquipmentScanner.equiparMejorCombate(this);
+        }
         super.setAttackTarget(entitylivingbaseIn);
     }
 
@@ -252,6 +259,8 @@ public class EntitySeguidor extends EntityCreature {
             yendoADormirPorCuracion = false;
             yendoADormirPorDueno = false;
         }
+
+        EquipmentScanner.equiparMejorCombate(this);
 
         if (tieneEscudoEquipado() && !source.isUnblockable() && amount > 0.0F) {
             Entity atacante = source.getTrueSource();
@@ -291,7 +300,7 @@ public class EntitySeguidor extends EntityCreature {
             setBloqueando(false);
             EntityPlayer dueno = getDueno();
             if (dueno != null && !world.isRemote) {
-                dueno.sendMessage(new TextComponentString(this.getCustomNameTag() + " llego a 1 de vida y se esta regenerando progresivamente."));
+                dueno.sendMessage(new TextComponentTranslation("msg.seguidorpro.low_hp", this.getCustomNameTag()));
             }
             return false;
         }
@@ -334,6 +343,10 @@ public class EntitySeguidor extends EntityCreature {
             }
         }
 
+        if (this.getAttackTarget() != null && ticksComiendo <= 0) {
+            EquipmentScanner.equiparMejorCombate(this);
+        }
+
         if (tieneEscudoEquipado() && !estaRecuperando() && !estaDurmiendo() && getModo() != 1) {
             EntityLivingBase objetivo = this.getAttackTarget();
             List<EntityArrow> flechas = this.world.getEntitiesWithinAABB(EntityArrow.class, this.getEntityBoundingBox().grow(5.0D));
@@ -371,7 +384,7 @@ public class EntitySeguidor extends EntityCreature {
                     this.dataManager.set(RECUPERANDO, false);
                     EntityPlayer dueno = getDueno();
                     if (dueno != null) {
-                        dueno.sendMessage(new TextComponentString(this.getCustomNameTag() + " ha terminado de regenerar toda su vida."));
+                        dueno.sendMessage(new TextComponentTranslation("msg.seguidorpro.full_hp", this.getCustomNameTag()));
                     }
                 }
             }
@@ -595,51 +608,34 @@ public class EntitySeguidor extends EntityCreature {
                 yendoADormirPorCuracion = true;
                 EntityPlayer dueno = getDueno();
                 if (dueno != null) {
-                    dueno.sendMessage(new TextComponentString(this.getCustomNameTag() + ": No tengo comida, me voy a dormir para curarme."));
+                    dueno.sendMessage(new TextComponentTranslation("msg.seguidorpro.no_food_sleep", this.getCustomNameTag()));
                 }
             }
         }
     }
 
-    private boolean equiparHerramienta(Class<?> claseHerramienta) {
-        if (ticksComiendo > 0) return true;
-        ItemStack mano = equipo.getStackInSlot(4);
-        if (claseHerramienta.isInstance(mano.getItem())) return true;
-        for (int i = 0; i < mochila.getSizeInventory(); i++) {
-            ItemStack st = mochila.getStackInSlot(i);
-            if (!st.isEmpty() && claseHerramienta.isInstance(st.getItem())) {
-                mochila.setInventorySlotContents(i, mano);
-                equipo.setInventorySlotContents(4, st);
-                sincronizarEquipoVisible();
-                return true;
-            }
-        }
-        return false;
-    }
-
     public void iniciarMineria(EntityPlayer player) {
-        if (!equiparHerramienta(ItemPickaxe.class)) {
-            player.sendMessage(new TextComponentString(this.getCustomNameTag() + ": No tengo pico."));
+        if (!EquipmentScanner.equiparMejorPico(this)) {
+            player.sendMessage(new TextComponentTranslation("msg.seguidorpro.no_pickaxe", this.getCustomNameTag()));
             return;
         }
         this.puntoBase = this.getPosition();
         this.objetivoBloque = null;
         this.progresoPicado = 0;
         setModo(4);
-        player.sendMessage(new TextComponentString(this.getCustomNameTag() + ": Escaneando minerales cercanos y en 100x100..."));
+        player.sendMessage(new TextComponentTranslation("msg.seguidorpro.mining_start", this.getCustomNameTag()));
     }
 
     public void iniciarTala(EntityPlayer player) {
-        if (!equiparHerramienta(ItemAxe.class)) {
-            player.sendMessage(new TextComponentString(this.getCustomNameTag() + ": No tengo hacha."));
+        if (!EquipmentScanner.equiparMejorHacha(this)) {
+            player.sendMessage(new TextComponentTranslation("msg.seguidorpro.no_axe", this.getCustomNameTag()));
             return;
         }
         this.puntoBase = this.getPosition();
         this.objetivoBloque = null;
         this.progresoPicado = 0;
         setModo(5);
-        String extra = ModBlockScanner.isFallingTreeLoaded() ? " (usando FallingTree solo en troncos)" : "";
-        player.sendMessage(new TextComponentString(this.getCustomNameTag() + ": Buscando arboles naturales para talar" + extra + "..."));
+        player.sendMessage(new TextComponentTranslation("msg.seguidorpro.chopping_start", this.getCustomNameTag()));
     }
 
     private void mostrarAnimacionPicadoBloque(BlockPos pos) {
@@ -657,9 +653,9 @@ public class EntitySeguidor extends EntityCreature {
     }
 
     private void ejecutarMineria() {
-        if (!equiparHerramienta(ItemPickaxe.class)) {
+        if (!EquipmentScanner.equiparMejorPico(this)) {
             EntityPlayer dueno = getDueno();
-            if (dueno != null) dueno.sendMessage(new TextComponentString(this.getCustomNameTag() + ": No tengo pico."));
+            if (dueno != null) dueno.sendMessage(new TextComponentTranslation("msg.seguidorpro.no_pickaxe", this.getCustomNameTag()));
             setModo(0);
             return;
         }
@@ -677,7 +673,7 @@ public class EntitySeguidor extends EntityCreature {
             }
             if (objetivoBloque == null) {
                 EntityPlayer dueno = getDueno();
-                if (dueno != null) dueno.sendMessage(new TextComponentString(this.getCustomNameTag() + ": No encontre mas minerales en el rango 100x100."));
+                if (dueno != null) dueno.sendMessage(new TextComponentTranslation("msg.seguidorpro.mining_done", this.getCustomNameTag()));
                 setModo(0);
                 return;
             }
@@ -702,9 +698,9 @@ public class EntitySeguidor extends EntityCreature {
     }
 
     private void ejecutarTala() {
-        if (!equiparHerramienta(ItemAxe.class)) {
+        if (!EquipmentScanner.equiparMejorHacha(this)) {
             EntityPlayer dueno = getDueno();
-            if (dueno != null) dueno.sendMessage(new TextComponentString(this.getCustomNameTag() + ": No tengo hacha."));
+            if (dueno != null) dueno.sendMessage(new TextComponentTranslation("msg.seguidorpro.no_axe", this.getCustomNameTag()));
             setModo(0);
             return;
         }
@@ -714,12 +710,18 @@ public class EntitySeguidor extends EntityCreature {
             return;
         }
 
-        if (objetivoBloque == null || !ModBlockScanner.esArbolReal(world, objetivoBloque)) {
+        if (objetivoBloque == null || !ModBlockScanner.esTroncoNatural(world, objetivoBloque)) {
             progresoPicado = 0;
-            objetivoBloque = buscarBloqueCercano(false, 35);
+            BlockPos encontrado = buscarBloqueCercano(false, 35);
+            if (encontrado != null) {
+                // Siempre apunta al tronco mas inferior (de abajo) del arbol
+                objetivoBloque = ModBlockScanner.obtenerTroncoBase(world, encontrado);
+            } else {
+                objetivoBloque = null;
+            }
             if (objetivoBloque == null) {
                 EntityPlayer dueno = getDueno();
-                if (dueno != null) dueno.sendMessage(new TextComponentString(this.getCustomNameTag() + ": No encontre mas arboles cercanos."));
+                if (dueno != null) dueno.sendMessage(new TextComponentTranslation("msg.seguidorpro.chopping_done", this.getCustomNameTag()));
                 setModo(0);
                 return;
             }
@@ -733,46 +735,61 @@ public class EntitySeguidor extends EntityCreature {
             if (progresoPicado % 4 == 1) {
                 mostrarAnimacionPicadoBloque(objetivoBloque);
             }
-            if (progresoPicado >= 12) {
-                if (ModBlockScanner.isFallingTreeLoaded()) {
-                    talarSoloTroncosArbol(objetivoBloque);
-                } else {
-                    if (ModBlockScanner.esTroncoNatural(world, objetivoBloque)) {
-                        world.destroyBlock(objetivoBloque, true);
-                        equipo.getStackInSlot(4).damageItem(1, this);
-                    }
-                }
+            // Pica el tronco de abajo y derrumba todo el arbol completo (troncos + mata/hojas)
+            if (progresoPicado >= 14) {
+                derribarArbolCompletoDesdeBase(objetivoBloque);
                 objetivoBloque = null;
                 progresoPicado = 0;
-                cooldownTrabajo = 8;
+                cooldownTrabajo = 10;
             }
         }
     }
 
-    private void talarSoloTroncosArbol(BlockPos inicio) {
-        Queue<BlockPos> cola = new LinkedList<BlockPos>();
-        Set<BlockPos> visitados = new HashSet<BlockPos>();
-        cola.add(inicio);
-        visitados.add(inicio);
-        int talados = 0;
+    private void derribarArbolCompletoDesdeBase(BlockPos baseTronco) {
+        Queue<BlockPos> colaTroncos = new LinkedList<BlockPos>();
+        Set<BlockPos> troncosVisitados = new HashSet<BlockPos>();
+        Set<BlockPos> hojasParaRomper = new HashSet<BlockPos>();
 
-        while (!cola.isEmpty() && talados < 150) {
-            BlockPos actual = cola.poll();
+        colaTroncos.add(baseTronco);
+        troncosVisitados.add(baseTronco);
+        int troncosRotos = 0;
+
+        while (!colaTroncos.isEmpty() && troncosRotos < 200) {
+            BlockPos actual = colaTroncos.poll();
             if (ModBlockScanner.esTroncoNatural(world, actual)) {
                 world.destroyBlock(actual, true);
                 equipo.getStackInSlot(4).damageItem(1, this);
-                talados++;
+                troncosRotos++;
+
                 for (int dx = -1; dx <= 1; dx++) {
-                    for (int dy = -1; dy <= 1; dy++) {
+                    for (int dy = 0; dy <= 1; dy++) {
                         for (int dz = -1; dz <= 1; dz++) {
                             BlockPos vecino = actual.add(dx, dy, dz);
-                            if (!visitados.contains(vecino) && ModBlockScanner.esTroncoNatural(world, vecino)) {
-                                visitados.add(vecino);
-                                cola.add(vecino);
+                            if (!troncosVisitados.contains(vecino) && ModBlockScanner.esTroncoNatural(world, vecino)) {
+                                troncosVisitados.add(vecino);
+                                colaTroncos.add(vecino);
                             }
                         }
                     }
                 }
+
+                // Registrar toda la copa/mata de hojas asociada a este tronco para limpiar el arbol entero
+                for (int hx = -3; hx <= 3; hx++) {
+                    for (int hy = 0; hy <= 3; hy++) {
+                        for (int hz = -3; hz <= 3; hz++) {
+                            BlockPos hojaPos = actual.add(hx, hy, hz);
+                            if (ModBlockScanner.esHojaNatural(world, hojaPos)) {
+                                hojasParaRomper.add(hojaPos);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        for (BlockPos hoja : hojasParaRomper) {
+            if (ModBlockScanner.esHojaNatural(world, hoja)) {
+                world.destroyBlock(hoja, true);
             }
         }
     }
@@ -825,6 +842,9 @@ public class EntitySeguidor extends EntityCreature {
     }
 
     public ItemStack guardarEnMochila(ItemStack stack) {
+        if (stack.isEmpty()) return ItemStack.EMPTY;
+
+        // 1. Apilar en inventario principal del seguidor
         for (int i = 0; i < mochila.getSizeInventory(); i++) {
             ItemStack slot = mochila.getStackInSlot(i);
             if (!slot.isEmpty() && slot.isItemEqual(stack) && ItemStack.areItemStackTagsEqual(slot, stack)) {
@@ -833,14 +853,48 @@ public class EntitySeguidor extends EntityCreature {
                     int mover = Math.min(espacio, stack.getCount());
                     slot.grow(mover);
                     stack.shrink(mover);
-                    if (stack.isEmpty()) return ItemStack.EMPTY;
+                    if (stack.isEmpty()) {
+                        avisoTodoLleno = false;
+                        return ItemStack.EMPTY;
+                    }
                 }
             }
         }
+        // 2. Guardar en ranuras vacias del inventario principal
         for (int i = 0; i < mochila.getSizeInventory(); i++) {
             if (mochila.getStackInSlot(i).isEmpty()) {
                 mochila.setInventorySlotContents(i, stack.copy());
+                avisoTodoLleno = false;
                 return ItemStack.EMPTY;
+            }
+        }
+
+        // 3. Inventario lleno -> Buscar mochilas de Useful Backpacks en su inventario
+        if (UsefulBackpacksScanner.isUsefulBackpacksLoaded()) {
+            ItemStack antes = stack.copy();
+            ItemStack despues = UsefulBackpacksScanner.guardarEnMochilasUseful(this, stack);
+            if (despues.getCount() < antes.getCount()) {
+                if (!avisoMochilaUsada) {
+                    avisoMochilaUsada = true;
+                    EntityPlayer dueno = getDueno();
+                    if (dueno != null && !world.isRemote) {
+                        dueno.sendMessage(new TextComponentTranslation("msg.seguidorpro.using_backpack", this.getCustomNameTag()));
+                    }
+                }
+                if (despues.isEmpty()) {
+                    avisoTodoLleno = false;
+                    return ItemStack.EMPTY;
+                }
+            }
+            stack = despues;
+        }
+
+        // 4. Todo lleno (inventario y mochilas) -> Avisar una vez hasta que se libere espacio
+        if (!stack.isEmpty() && !avisoTodoLleno) {
+            avisoTodoLleno = true;
+            EntityPlayer dueno = getDueno();
+            if (dueno != null && !world.isRemote) {
+                dueno.sendMessage(new TextComponentTranslation("msg.seguidorpro.all_full", this.getCustomNameTag()));
             }
         }
         return stack;
@@ -852,9 +906,9 @@ public class EntitySeguidor extends EntityCreature {
             this.camaHogar = encontrada;
             this.puntoBase = encontrada;
             setModo(3);
-            player.sendMessage(new TextComponentString(this.getCustomNameTag() + ": Hogar asignado en la cama (" + encontrada.getX() + ", " + encontrada.getY() + ", " + encontrada.getZ() + ")."));
+            player.sendMessage(new TextComponentTranslation("msg.seguidorpro.home_set", this.getCustomNameTag(), encontrada.getX(), encontrada.getY(), encontrada.getZ()));
         } else {
-            player.sendMessage(new TextComponentString(this.getCustomNameTag() + ": No encontre ninguna cama libre dentro de una habitacion con puerta."));
+            player.sendMessage(new TextComponentTranslation("msg.seguidorpro.home_not_found", this.getCustomNameTag()));
         }
     }
 
@@ -871,7 +925,7 @@ public class EntitySeguidor extends EntityCreature {
             this.setHealth(this.getMaxHealth());
             EntityPlayer dueno = getDueno();
             if (dueno != null && !world.isRemote) {
-                dueno.sendMessage(new TextComponentString(this.getCustomNameTag() + " subio al nivel " + nuevoNivel + "."));
+                dueno.sendMessage(new TextComponentTranslation("msg.seguidorpro.level_up", this.getCustomNameTag(), nuevoNivel));
             }
         }
     }
@@ -885,7 +939,7 @@ public class EntitySeguidor extends EntityCreature {
             }
             if (!esDueno(player)) {
                 if (!world.isRemote) {
-                    player.sendMessage(new TextComponentString("Este seguidor pertenece a otro jugador."));
+                    player.sendMessage(new TextComponentTranslation("msg.seguidorpro.private"));
                 }
                 return true;
             }
@@ -901,8 +955,8 @@ public class EntitySeguidor extends EntityCreature {
                 if (!world.isRemote) {
                     int siguienteModo = (getModo() + 1) % 3;
                     setModo(siguienteModo);
-                    String nombreModo = siguienteModo == 0 ? "Seguirte" : (siguienteModo == 1 ? "Quieto" : "Patrullar");
-                    player.sendMessage(new TextComponentString(this.getCustomNameTag() + ": " + nombreModo));
+                    String claveModo = siguienteModo == 0 ? "msg.seguidorpro.mode_follow" : (siguienteModo == 1 ? "msg.seguidorpro.mode_stay" : "msg.seguidorpro.mode_patrol");
+                    player.sendMessage(new TextComponentTranslation(claveModo, this.getCustomNameTag()));
                 }
                 return true;
             }
