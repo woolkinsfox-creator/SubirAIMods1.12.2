@@ -1,0 +1,11 @@
+[
+{
+"modid": "mpseguidorpro",
+"name": "MP Seguidor Pro",
+"description": "Guarda skins por seguidor en el mundo/multijugador y activa defensa grupal.",
+"version": "1.0.0",
+"mcversion": "1.12.2",
+"authorList": ["Woolkins"],
+"dependencies": ["seguidorpro"]
+}
+]
