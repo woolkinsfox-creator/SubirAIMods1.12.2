@@ -54,7 +54,7 @@ public class ModBlockScanner {
         IBlockState state = world.getBlockState(pos);
         Block block = state.getBlock();
 
-        if (block instanceof BlockPlanks || block instanceof BlockDoor) {
+        if (block instanceof BlockPlanks || block instanceof BlockDoor || block instanceof BlockLeaves || block.isLeaves(state, world, pos)) {
             return false;
         }
 
@@ -63,7 +63,10 @@ public class ModBlockScanner {
             ResourceLocation reg = block.getRegistryName();
             if (reg != null) {
                 String path = reg.getResourcePath().toLowerCase();
-                if ((path.contains("log") || path.contains("wood")) && !path.contains("plank") && !path.contains("door") && !path.contains("slab") && !path.contains("stair") && !path.contains("fence")) {
+                if ((path.contains("log") || path.contains("wood"))
+                    && !path.contains("plank") && !path.contains("door")
+                    && !path.contains("slab") && !path.contains("stair")
+                    && !path.contains("fence") && !path.contains("leave")) {
                     esMaderaTronco = true;
                 }
             }
