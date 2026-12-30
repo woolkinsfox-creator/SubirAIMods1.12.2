@@ -25,15 +25,24 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-@Mod(modid = MPSeguidorMod.MODID, name = MPSeguidorMod.NAME, version = MPSeguidorMod.VERSION, dependencies = "required-after:seguidorpro")
+@Mod(
+    modid = MPSeguidorMod.MODID,
+    name = MPSeguidorMod.NAME,
+    version = MPSeguidorMod.VERSION,
+    dependencies = "required-after:seguidorpro"
+)
 public class MPSeguidorMod {
 
     public static final String MODID = "mpseguidorpro";
     public static final String NAME = "MP Seguidor Pro";
     public static final String VERSION = "1.0.0";
 
-    @SidedProxy(clientSide = "com.mpseguidorpro.mod.MPSeguidorClient", serverSide = "com.mpseguidorpro.mod.MPSeguidorMod$ServerProxy")
+    @SidedProxy(
+        clientSide = "com.mpseguidorpro.mod.MPSeguidorClient",
+        serverSide = "com.mpseguidorpro.mod.MPSeguidorMod$ServerProxy"
+    )
     public static ServerProxy proxy;
+
     public static SimpleNetworkWrapper network;
 
     @Mod.EventHandler
@@ -59,9 +68,13 @@ public class MPSeguidorMod {
 
         EntityPlayer jugador = (EntityPlayer) event.getEntityLiving();
         EntityLivingBase agresor = (EntityLivingBase) atacante;
-        List<EntitySeguidor> seguidores = jugador.world.getEntitiesWithinAABB(EntitySeguidor.class, jugador.getEntityBoundingBox().grow(24.0D, 12.0D, 24.0D));
+        List<EntitySeguidor> seguidores = jugador.world.getEntitiesWithinAABB(
+            EntitySeguidor.class,
+            jugador.getEntityBoundingBox().grow(24.0D, 12.0D, 24.0D)
+        );
+
         for (EntitySeguidor seg : seguidores) {
-            if (seg.isEntityAlive() && seg.estaContratado() && seg.esDueno(jugador) && seg != agresor) {
+            if (seg.isEntityAlive() && seg.esDueno(jugador) && seg != agresor) {
                 seg.setAttackTarget(agresor);
             }
         }
@@ -71,6 +84,7 @@ public class MPSeguidorMod {
     public void alEmpezarTracking(PlayerEvent.StartTracking event) {
         if (event.getEntityPlayer().world.isRemote) return;
         if (!(event.getTarget() instanceof EntitySeguidor)) return;
+
         EntitySeguidor seg = (EntitySeguidor) event.getTarget();
         byte[] data = SkinWorldStorage.get(seg.world).obtenerSkin(seg.getUniqueID());
         if (data != null && data.length != 0 && event.getEntityPlayer() instanceof EntityPlayerMP) {
@@ -87,8 +101,13 @@ public class MPSeguidorMod {
         private static final String DATA_NAME = "mpseguidorpro_skins";
         private final Map<UUID, byte[]> skins = new HashMap<UUID, byte[]>();
 
-        public SkinWorldStorage() { super(DATA_NAME); }
-        public SkinWorldStorage(String name) { super(name); }
+        public SkinWorldStorage() {
+            super(DATA_NAME);
+        }
+
+        public SkinWorldStorage(String name) {
+            super(name);
+        }
 
         public static SkinWorldStorage get(World world) {
             SkinWorldStorage instance = (SkinWorldStorage) world.getMapStorage().getOrLoadData(SkinWorldStorage.class, DATA_NAME);
