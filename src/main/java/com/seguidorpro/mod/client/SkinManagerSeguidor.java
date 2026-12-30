@@ -5,18 +5,21 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ImageBufferDownload;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.text.TextComponentString;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.EntityJoinWorldEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
+import org.lwjgl.input.Mouse;
 import javax.imageio.ImageIO;
-import java.awt.FileDialog;
-import java.awt.Frame;
+import javax.swing.JDialog;
+import javax.swing.JFileChooser;
+import javax.swing.UIManager;
+import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
-import java.io.FilenameFilter;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -95,42 +98,67 @@ public class SkinManagerSeguidor {
         if (buscadorAbierto) return;
         buscadorAbierto = true;
 
-        new Thread(new Runnable() {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc != null && mc.player != null) {
+            mc.player.sendMessage(new TextComponentString("[SeguidorPro] Abriendo buscador de archivos para elegir skin (.png)..."));
+        }
+
+        // Liberar cursor y pantalla completa en el hilo de Minecraft antes de abrir ventana
+        if (mc != null) {
+            mc.addScheduledTask(new Runnable() {
+                @Override
+                public void run() {
+                    Minecraft m = Minecraft.getMinecraft();
+                    if (m.currentScreen != null) {
+                        m.displayGuiScreen(null);
+                    }
+                    Mouse.setGrabbed(false);
+                    if (m.isFullScreen()) {
+                        m.toggleFullscreen();
+                    }
+                }
+            });
+        }
+
+        Thread t = new Thread(new Runnable() {
             @Override
             public void run() {
-                Frame frame = null;
+                JDialog dialog = null;
                 try {
-                    Minecraft mc = Minecraft.getMinecraft();
-                    if (mc != null && mc.isFullScreen()) {
-                        mc.addScheduledTask(new Runnable() {
-                            @Override
-                            public void run() {
-                                if (Minecraft.getMinecraft().isFullScreen()) {
-                                    Minecraft.getMinecraft().toggleFullscreen();
-                                }
-                            }
-                        });
-                        Thread.sleep(250);
-                    }
+                    Thread.sleep(200);
+                    try {
+                        UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
+                    } catch (Exception ignored) {}
 
-                    frame = new Frame();
-                    frame.setUndecorated(true);
-                    frame.setAlwaysOnTop(true);
-                    frame.setLocationRelativeTo(null);
+                    dialog = new JDialog();
+                    dialog.setTitle("Selecciona una Skin (.png)");
+                    dialog.setModal(true);
+                    dialog.setAlwaysOnTop(true);
+                    dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
 
-                    FileDialog dialog = new FileDialog(frame, "Selecciona una Skin (.png)", FileDialog.LOAD);
-                    dialog.setFilenameFilter(new FilenameFilter() {
+                    File carpetaSkins = new File(Minecraft.getMinecraft().mcDataDir, "skins_seguidor");
+                    if (!carpetaSkins.exists()) carpetaSkins.mkdirs();
+
+                    JFileChooser chooser = new JFileChooser(carpetaSkins);
+                    chooser.setDialogTitle("Selecciona una Skin (.png)");
+                    chooser.setFileFilter(new FileNameExtensionFilter("Imagenes PNG (*.png)", "png"));
+
+                    dialog.add(chooser);
+                    dialog.pack();
+                    dialog.setLocationRelativeTo(null);
+
+                    final JDialog refDialog = dialog;
+                    chooser.addActionListener(new java.awt.event.ActionListener() {
                         @Override
-                        public boolean accept(File dir, String name) {
-                            return name != null && name.toLowerCase().endsWith(".png");
+                        public void actionPerformed(java.awt.event.ActionEvent e) {
+                            refDialog.dispose();
                         }
                     });
+
                     dialog.setVisible(true);
 
-                    String dir = dialog.getDirectory();
-                    String file = dialog.getFile();
-                    if (dir != null && file != null) {
-                        File archivo = new File(dir, file);
+                    File archivo = chooser.getSelectedFile();
+                    if (archivo != null && archivo.exists()) {
                         BufferedImage raw = ImageIO.read(archivo);
                         final BufferedImage lista = prepararSkin64x64(raw);
                         if (lista != null) {
@@ -142,17 +170,33 @@ public class SkinManagerSeguidor {
                                         "skin_seg_" + entityUUID.toString() + "_" + System.currentTimeMillis(), dynTex
                                     );
                                     SKINS.put(entityUUID, loc);
+                                    if (Minecraft.getMinecraft().player != null) {
+                                        Minecraft.getMinecraft().player.sendMessage(new TextComponentString("[SeguidorPro] Skin aplicada correctamente."));
+                                    }
                                 }
                             });
                         }
                     }
-                } catch (Exception e) {
+                } catch (Throwable e) {
                     e.printStackTrace();
+                    final String err = e.getClass().getSimpleName() + ": " + e.getMessage();
+                    Minecraft.getMinecraft().addScheduledTask(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (Minecraft.getMinecraft().player != null) {
+                                Minecraft.getMinecraft().player.sendMessage(new TextComponentString("[SeguidorPro] Error abriendo selector: " + err));
+                            }
+                        }
+                    });
                 } finally {
-                    if (frame != null) frame.dispose();
+                    if (dialog != null) {
+                        try { dialog.dispose(); } catch (Exception ignored) {}
+                    }
                     buscadorAbierto = false;
                 }
             }
-        }, "Selector-Skin-Seguidor").start();
+        }, "Selector-Skin-Seguidor");
+        t.setDaemon(true);
+        t.start();
     }
 }
