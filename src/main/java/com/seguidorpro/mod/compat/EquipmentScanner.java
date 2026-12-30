@@ -2,6 +2,7 @@ package com.seguidorpro.mod.compat;
 
 import com.google.common.collect.Multimap;
 import com.seguidorpro.mod.entity.EntitySeguidor;
+import net.minecraft.block.state.IBlockState;
 import net.minecraft.enchantment.Enchantment;
 import net.minecraft.enchantment.EnchantmentHelper;
 import net.minecraft.entity.SharedMonsterAttributes;
@@ -9,16 +10,9 @@ import net.minecraft.entity.ai.attributes.AttributeModifier;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Enchantments;
 import net.minecraft.inventory.EntityEquipmentSlot;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemArmor;
-import net.minecraft.item.ItemArrow;
-import net.minecraft.item.ItemAxe;
-import net.minecraft.item.ItemBow;
-import net.minecraft.item.ItemPickaxe;
-import net.minecraft.item.ItemShield;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.ItemSword;
-import net.minecraft.item.ItemTool;
+import net.minecraft.item.*;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
 import java.util.Collection;
 import java.util.Map;
 
@@ -101,7 +95,7 @@ public class EquipmentScanner {
             ItemStack st = seg.mochila.getStackInSlot(i);
             if (!st.isEmpty() && st.getItem() instanceof ItemArrow) return true;
         }
-        return false;
+        return UsefulBackpacksScanner.tieneItemEnMochilas(seg, ItemArrow.class);
     }
 
     public static ItemStack consumirFlecha(EntitySeguidor seg) {
@@ -119,7 +113,7 @@ public class EquipmentScanner {
                 return f;
             }
         }
-        return ItemStack.EMPTY;
+        return UsefulBackpacksScanner.extraerUnItemPorClase(seg, ItemArrow.class);
     }
 
     public static boolean equiparMejorArco(EntitySeguidor seg) {
@@ -137,6 +131,21 @@ public class EquipmentScanner {
                     mejorPuntaje = p;
                     mejorSlot = i;
                 }
+            }
+        }
+
+        if (mejorSlot < 0) {
+            ItemStack deBp = UsefulBackpacksScanner.extraerMejorItemDeMochilas(seg, new UsefulBackpacksScanner.ItemScorer() {
+                @Override
+                public double score(ItemStack st) {
+                    return (st.getItem() instanceof ItemBow) ? obtenerPuntajeArco(st) : -1.0D;
+                }
+            }, mejorPuntaje);
+            if (!deBp.isEmpty()) {
+                seg.equipo.setInventorySlotContents(4, deBp);
+                if (!actual.isEmpty()) seg.guardarEnMochila(actual);
+                seg.sincronizarEquipoVisible();
+                return true;
             }
         }
 
@@ -179,7 +188,20 @@ public class EquipmentScanner {
                 }
             }
         }
-        if (mejorSlotArma >= 0) {
+
+        final double minDanoBp = mejorDano;
+        ItemStack armaBp = UsefulBackpacksScanner.extraerMejorItemDeMochilas(seg, new UsefulBackpacksScanner.ItemScorer() {
+            @Override
+            public double score(ItemStack st) {
+                if (st.getItem() instanceof ItemShield || st.getItem() instanceof ItemBow) return -1.0D;
+                return obtenerDanoArma(st);
+            }
+        }, minDanoBp);
+
+        if (!armaBp.isEmpty()) {
+            seg.equipo.setInventorySlotContents(4, armaBp);
+            if (!manoActual.isEmpty()) seg.guardarEnMochila(manoActual);
+        } else if (mejorSlotArma >= 0) {
             seg.equipo.setInventorySlotContents(4, seg.mochila.getStackInSlot(mejorSlotArma));
             seg.mochila.setInventorySlotContents(mejorSlotArma, manoActual);
         }
@@ -201,13 +223,113 @@ public class EquipmentScanner {
             if (mejorSlotEscudo >= 0) {
                 seg.equipo.setInventorySlotContents(5, seg.mochila.getStackInSlot(mejorSlotEscudo));
                 seg.mochila.setInventorySlotContents(mejorSlotEscudo, offHand);
+            } else {
+                ItemStack escudoBp = UsefulBackpacksScanner.extraerMejorItemDeMochilas(seg, new UsefulBackpacksScanner.ItemScorer() {
+                    @Override
+                    public double score(ItemStack st) {
+                        return (st.getItem() instanceof ItemShield) ? (st.getMaxDamage() - st.getItemDamage() + 1) : -1.0D;
+                    }
+                }, 0.0D);
+                if (!escudoBp.isEmpty()) {
+                    seg.equipo.setInventorySlotContents(5, escudoBp);
+                    if (!offHand.isEmpty()) seg.guardarEnMochila(offHand);
+                }
             }
         }
         seg.sincronizarEquipoVisible();
     }
 
+    public static boolean equiparMejorPicoParaBloque(EntitySeguidor seg, World world, BlockPos pos) {
+        IBlockState state = (world != null && pos != null) ? world.getBlockState(pos) : Blocks.STONE.getDefaultState();
+        int nivelRequerido = state.getBlock().getHarvestLevel(state);
+
+        ItemStack manoActual = seg.equipo.getStackInSlot(4);
+        double mejorPuntaje = esPicoAdecuado(manoActual, state, nivelRequerido) ? obtenerPuntajePicoBloque(manoActual, state) : -1.0D;
+        int mejorSlot = -1;
+
+        for (int i = 0; i < seg.mochila.getSizeInventory(); i++) {
+            ItemStack st = seg.mochila.getStackInSlot(i);
+            if (esPicoAdecuado(st, state, nivelRequerido)) {
+                double p = obtenerPuntajePicoBloque(st, state);
+                if (p > mejorPuntaje) {
+                    mejorPuntaje = p;
+                    mejorSlot = i;
+                }
+            }
+        }
+
+        final IBlockState stFinal = state;
+        final int nivFinal = nivelRequerido;
+        ItemStack picoBp = UsefulBackpacksScanner.extraerMejorItemDeMochilas(seg, new UsefulBackpacksScanner.ItemScorer() {
+            @Override
+            public double score(ItemStack st) {
+                return esPicoAdecuado(st, stFinal, nivFinal) ? obtenerPuntajePicoBloque(st, stFinal) : -1.0D;
+            }
+        }, mejorPuntaje);
+
+        if (!picoBp.isEmpty()) {
+            seg.equipo.setInventorySlotContents(4, picoBp);
+            if (!manoActual.isEmpty()) seg.guardarEnMochila(manoActual);
+            seg.sincronizarEquipoVisible();
+            return true;
+        }
+
+        if (mejorSlot >= 0) {
+            seg.equipo.setInventorySlotContents(4, seg.mochila.getStackInSlot(mejorSlot));
+            seg.mochila.setInventorySlotContents(mejorSlot, manoActual);
+            seg.sincronizarEquipoVisible();
+            return true;
+        }
+        return mejorPuntaje > 0.0D;
+    }
+
+    public static boolean esPicoAdecuado(ItemStack st, IBlockState state, int nivelRequerido) {
+        if (st.isEmpty()) return false;
+        Item it = st.getItem();
+        boolean esPico = it instanceof ItemPickaxe || it.getToolClasses(st).contains("pickaxe");
+        if (!esPico) return false;
+        int nivelPico = it.getHarvestLevel(st, "pickaxe", null, state);
+        return nivelPico >= nivelRequerido;
+    }
+
+    private static double obtenerPuntajePicoBloque(ItemStack st, IBlockState state) {
+        float vel = st.getDestroySpeed(state);
+        int harvest = st.getItem().getHarvestLevel(st, "pickaxe", null, state);
+        int eff = EnchantmentHelper.getEnchantmentLevel(Enchantments.EFFICIENCY, st);
+        return vel + (harvest * 5.0D) + (eff * 3.0D);
+    }
+
+    public static int calcularTicksMinadoBloque(EntitySeguidor seg, World world, BlockPos pos) {
+        IBlockState state = world.getBlockState(pos);
+        float dureza = state.getBlockHardness(world, pos);
+        if (dureza < 0.0F) return 999999;
+        if (dureza == 0.0F) return 2;
+
+        ItemStack mano = seg.equipo.getStackInSlot(4);
+        float vel = mano.isEmpty() ? 1.0F : mano.getDestroySpeed(state);
+        if (vel > 1.0F) {
+            int eff = EnchantmentHelper.getEnchantmentLevel(Enchantments.EFFICIENCY, mano);
+            if (eff > 0) vel += (float)(eff * eff + 1);
+        }
+
+        String toolRequerida = state.getBlock().getHarvestTool(state);
+        boolean puedeCosechar = (toolRequerida == null);
+        if (!puedeCosechar && !mano.isEmpty()) {
+            int nivel = mano.getItem().getHarvestLevel(mano, toolRequerida, null, state);
+            if (nivel >= state.getBlock().getHarvestLevel(state)) {
+                puedeCosechar = true;
+            }
+        }
+
+        float factor = puedeCosechar ? 30.0F : 100.0F;
+        float progresoPorTick = vel / (dureza * factor);
+        if (progresoPorTick <= 0.0001F) return 200;
+        int ticks = (int) Math.ceil(1.0F / progresoPorTick);
+        return Math.max(4, Math.min(200, ticks));
+    }
+
     public static boolean equiparMejorPico(EntitySeguidor seg) {
-        return equiparMejorHerramienta(seg, true);
+        return equiparMejorPicoParaBloque(seg, null, null);
     }
 
     public static boolean equiparMejorHacha(EntitySeguidor seg) {
@@ -228,6 +350,21 @@ public class EquipmentScanner {
                     mejorSlot = i;
                 }
             }
+        }
+
+        final boolean esPicoFinal = esPico;
+        ItemStack herBp = UsefulBackpacksScanner.extraerMejorItemDeMochilas(seg, new UsefulBackpacksScanner.ItemScorer() {
+            @Override
+            public double score(ItemStack st) {
+                return esHerramientaValida(st, esPicoFinal) ? obtenerVelocidadHerramienta(st, esPicoFinal) : -1.0D;
+            }
+        }, mejorPuntaje);
+
+        if (!herBp.isEmpty()) {
+            seg.equipo.setInventorySlotContents(4, herBp);
+            if (!manoActual.isEmpty()) seg.guardarEnMochila(manoActual);
+            seg.sincronizarEquipoVisible();
+            return true;
         }
 
         if (mejorSlot >= 0) {
