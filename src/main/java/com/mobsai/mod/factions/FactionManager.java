@@ -31,6 +31,7 @@ public class FactionManager {
     private static final Set<String> dangerAnnounced = new HashSet<>();
     private static final Map<String, String> diplomacy = new HashMap<>();
     private static final Random rand = new Random();
+    private static int diplomacyTimer = 0;
 
     public static void broadcastMessage(String msg) {
         MinecraftServer server = FMLCommonHandler.instance().getMinecraftServerInstance();
@@ -87,9 +88,8 @@ public class FactionManager {
         return mob.getEntityData().getString("MobFaction");
     }
 
-    public static boolean areEnemies(String f1, String f2) {
-        if (f1 == null || f2 == null || f1.isEmpty() || f2.isEmpty() || f1.equals(f2)) return false;
-        String key = f1.compareTo(f2)  e.getUniqueID().equals(currentLeaderId))) {
+    private static String getRelationKey(String f1, String f2) {
+        return f1.compareTo(f2)  e.getUniqueID().equals(currentLeaderId))) {
                 if (entity.isEntityAlive()) {
                     currentLeader = entity;
                     break;
@@ -131,7 +131,9 @@ public class FactionManager {
 
     public static void onMobDeath(EntityLiving mob) {
         String faction = getFaction(mob);
-        if (faction == null || faction.isEmpty()) return;
+        if (faction == null || faction.isEmpty()) {
+            return;
+        }
 
         UUID id = mob.getUniqueID();
         if (id.equals(factionLeaders.get(faction))) {
@@ -147,14 +149,13 @@ public class FactionManager {
             dangerAnnounced.remove(faction);
             broadcastMessage(TextFormatting.GRAY + "[DISOLUCION] La faccion " + faction + " ha caido y sus miembros restantes se han dispersado.");
         } else {
-            factionCounts.put(faction, count);
-        }
-    }
-
-    public static void removeBossBar(UUID id) {
-        BossInfoServer bar = bossBars.remove(id);
-        if (bar != null) {
-            bar.setVisible(false);
-        }
-    }
+factionCounts.put(faction, count);
+}
+}
+public static void removeBossBar(UUID id) {
+BossInfoServer bar = bossBars.remove(id);
+if (bar != null) {
+bar.setVisible(false);
+}
+}
 }
