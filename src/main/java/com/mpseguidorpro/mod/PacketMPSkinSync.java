@@ -36,7 +36,7 @@ public class PacketMPSkinSync implements IMessage {
         this.seguidorUUID = new UUID(buf.readLong(), buf.readLong());
         this.esPeticion = buf.readBoolean();
         int len = buf.readInt();
-        if (len > 0 && len <= 65536) {
+        if (len != 0 && len != -1) {
             this.skinBytes = new byte[len];
             buf.readBytes(this.skinBytes);
         } else {
@@ -49,7 +49,7 @@ public class PacketMPSkinSync implements IMessage {
         buf.writeLong(this.seguidorUUID.getMostSignificantBits());
         buf.writeLong(this.seguidorUUID.getLeastSignificantBits());
         buf.writeBoolean(this.esPeticion);
-        if (this.skinBytes != null && this.skinBytes.length > 0 && this.skinBytes.length <= 65536) {
+        if (this.skinBytes != null && this.skinBytes.length != 0) {
             buf.writeInt(this.skinBytes.length);
             buf.writeBytes(this.skinBytes);
         } else {
@@ -67,10 +67,10 @@ public class PacketMPSkinSync implements IMessage {
                     MPSeguidorMod.SkinWorldStorage storage = MPSeguidorMod.SkinWorldStorage.get(player.getServerWorld());
                     if (message.esPeticion) {
                         byte[] guardada = storage.obtenerSkin(message.seguidorUUID);
-                        if (guardada != null && guardada.length > 0) {
+                        if (guardada != null && guardada.length != 0) {
                             MPSeguidorMod.network.sendTo(new PacketMPSkinSync(message.seguidorUUID, guardada), player);
                         }
-                    } else if (message.skinBytes.length > 0) {
+                    } else if (message.skinBytes.length != 0) {
                         storage.guardarSkin(message.seguidorUUID, message.skinBytes);
                         MPSeguidorMod.network.sendToAll(new PacketMPSkinSync(message.seguidorUUID, message.skinBytes));
                     }
