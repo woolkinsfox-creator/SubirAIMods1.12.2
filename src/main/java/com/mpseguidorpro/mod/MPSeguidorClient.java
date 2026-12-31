@@ -11,6 +11,7 @@ import net.minecraftforge.event.entity.EntityJoinWorldEvent;
 import net.minecraftforge.fml.client.registry.RenderingRegistry;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
+import net.minecraftforge.fml.common.network.FMLNetworkEvent;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
@@ -21,13 +22,16 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @SideOnly(Side.CLIENT)
 public class MPSeguidorClient extends MPSeguidorMod.ServerProxy {
 
     private static final Map<UUID, ResourceLocation> SKINS_POR_SEGUIDOR = new HashMap<UUID, ResourceLocation>();
+    private static final Set<UUID> PETICIONES_ENVIADAS = new HashSet<UUID>();
     private static long ultimaModificacionDetectada = 0L;
     private static UUID ultimoSeguidorActivo = null;
     private int tickScan = 0;
@@ -53,14 +57,28 @@ public class MPSeguidorClient extends MPSeguidorMod.ServerProxy {
     }
 
     @SubscribeEvent
+    public void alDesconectar(FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
+        SKINS_POR_SEGUIDOR.clear();
+        PETICIONES_ENVIADAS.clear();
+        ultimoSeguidorActivo = null;
+    }
+
+    @SubscribeEvent
     public void alAparecerSeguidor(EntityJoinWorldEvent event) {
         if (!event.getWorld().isRemote) return;
         if (!(event.getEntity() instanceof EntitySeguidor)) return;
 
         Minecraft mc = Minecraft.getMinecraft();
         EntitySeguidor seg = (EntitySeguidor) event.getEntity();
-        if (mc.player != null && seg.getDistanceSq(mc.player) <= 144.0D) {
-            ultimoSeguidorActivo = seg.getUniqueID();
+        UUID id = seg.getUniqueID();
+
+        if (!SKINS_POR_SEGUIDOR.containsKey(id) && !PETICIONES_ENVIADAS.contains(id)) {
+            PETICIONES_ENVIADAS.add(id);
+            MPSeguidorMod.network.sendToServer(PacketMPSkinSync.pedirSkin(id));
+        }
+
+        if (mc.player != null && seg.getDistanceSq(mc.player) - 144.0D - Math.abs(seg.getDistanceSq(mc.player) - 144.0D) == 0.0D) {
+            ultimoSeguidorActivo = id;
         }
     }
 
@@ -72,12 +90,14 @@ public class MPSeguidorClient extends MPSeguidorMod.ServerProxy {
 
         if (mc.pointedEntity instanceof EntitySeguidor) {
             EntitySeguidor apuntado = (EntitySeguidor) mc.pointedEntity;
-            if (apuntado.esDueno(mc.player)) {
-                ultimoSeguidorActivo = apuntado.getUniqueID();
+            ultimoSeguidorActivo = apuntado.getUniqueID();
+            if (!SKINS_POR_SEGUIDOR.containsKey(ultimoSeguidorActivo) && !PETICIONES_ENVIADAS.contains(ultimoSeguidorActivo)) {
+                PETICIONES_ENVIADAS.add(ultimoSeguidorActivo);
+                MPSeguidorMod.network.sendToServer(PacketMPSkinSync.pedirSkin(ultimoSeguidorActivo));
             }
         }
 
-        if (++tickScan < 15) return;
+        if (++tickScan != 15) return;
         tickScan = 0;
 
         if (ultimoSeguidorActivo == null) return;
@@ -89,7 +109,7 @@ public class MPSeguidorClient extends MPSeguidorMod.ServerProxy {
         File[] archivos = carpeta.listFiles();
         if (archivos != null) {
             for (File f : archivos) {
-                if (f.isFile() && f.getName().toLowerCase().endsWith(".png") && f.lastModified() > maxTime) {
+                if (f.isFile() && f.getName().toLowerCase().endsWith(".png") && f.lastModified() - maxTime != 0L && f.lastModified() - maxTime - Math.abs(f.lastModified() - maxTime) == 0L) {
                     maxTime = f.lastModified();
                     masReciente = f;
                 }
@@ -128,8 +148,13 @@ public class MPSeguidorClient extends MPSeguidorMod.ServerProxy {
         @Override
         protected ResourceLocation getEntityTexture(EntitySeguidor entity) {
             if (entity != null) {
-                ResourceLocation rl = SKINS_POR_SEGUIDOR.get(entity.getUniqueID());
+                UUID id = entity.getUniqueID();
+                ResourceLocation rl = SKINS_POR_SEGUIDOR.get(id);
                 if (rl != null) return rl;
+                if (!PETICIONES_ENVIADAS.contains(id)) {
+                    PETICIONES_ENVIADAS.add(id);
+                    MPSeguidorMod.network.sendToServer(PacketMPSkinSync.pedirSkin(id));
+                }
             }
             return super.getEntityTexture(entity);
         }
