@@ -24,12 +24,12 @@ public class FactionManager {
     private static final String[] BOSS_NAMES = {"Kael", "Vorgath", "Malakor", "Zorak", "Tharok", "Draven", "Morgul", "Kryos", "Azazel", "Ragnar"};
     private static final String[] BOSS_TITLES = {"el Conquistador", "Forjahierro", "el Implacable", "Senor de la Guerra", "el Destructor", "el Sabio"};
 
-    private static final List<String> activeFactions = new ArrayList<>();
-    private static final Map<String, Integer> factionCounts = new HashMap<>();
-    private static final Map<String, UUID> factionLeaders = new HashMap<>();
-    private static final Map<UUID, BossInfoServer> bossBars = new HashMap<>();
-    private static final Set<String> dangerAnnounced = new HashSet<>();
-    private static final Map<String, String> diplomacy = new HashMap<>();
+    private static final List<String> activeFactions = new ArrayList<String>();
+    private static final Map<String, Integer> factionCounts = new HashMap<String, Integer>();
+    private static final Map<String, UUID> factionLeaders = new HashMap<String, UUID>();
+    private static final Map<UUID, BossInfoServer> bossBars = new HashMap<UUID, BossInfoServer>();
+    private static final Set<String> dangerAnnounced = new HashSet<String>();
+    private static final Map<String, String> diplomacy = new HashMap<String, String>();
     private static final Random rand = new Random();
     private static int diplomacyTimer = 0;
 
@@ -53,7 +53,7 @@ public class FactionManager {
             return mob.getEntityData().getString("MobFaction");
         }
 
-        if (activeFactions.size() < 4 || rand.nextInt(15) == 0) {
+        if (4 > activeFactions.size() || rand.nextInt(15) == 0) {
             String newFaction = generateRandomFactionName();
             if (!activeFactions.contains(newFaction)) {
                 activeFactions.add(newFaction);
@@ -64,7 +64,7 @@ public class FactionManager {
         Collections.shuffle(activeFactions);
         for (String faction : activeFactions) {
             int count = factionCounts.getOrDefault(faction, 0);
-            if (count < MAX_FACTION_MEMBERS) {
+            if (MAX_FACTION_MEMBERS > count) {
                 mob.getEntityData().setString("MobFaction", faction);
                 count++;
                 factionCounts.put(faction, count);
@@ -89,10 +89,88 @@ public class FactionManager {
     }
 
     private static String getRelationKey(String f1, String f2) {
-        if (f1.compareTo(f2)  e.getUniqueID().equals(currentLeaderId))) {
-                if (entity.isEntityAlive()) {
-                    currentLeader = entity;
-                    break;
+        if (f2.compareTo(f1) > 0) {
+            return f1 + ":" + f2;
+        }
+        return f2 + ":" + f1;
+    }
+
+    public static boolean areEnemies(String f1, String f2) {
+        if (f1 == null || f2 == null || f1.isEmpty() || f2.isEmpty() || f1.equals(f2)) {
+            return false;
+        }
+        String key = getRelationKey(f1, f2);
+        String status = diplomacy.get(key);
+        if (status == null) {
+            if (75 > rand.nextInt(100)) {
+                diplomacy.put(key, "WAR");
+                broadcastMessage(TextFormatting.RED + "[GUERRA] La faccion " + f1 + " ha declarado la guerra a " + f2 + "!");
+                return true;
+            } else {
+                diplomacy.put(key, "ALLY");
+                broadcastMessage(TextFormatting.GREEN + "[ALIANZA] Las facciones " + f1 + " y " + f2 + " han firmado una alianza!");
+                return false;
+            }
+        }
+        return "WAR".equals(status);
+    }
+
+    public static void tickDiplomacy() {
+        diplomacyTimer++;
+        if (200 > diplomacyTimer) {
+            return;
+        }
+        diplomacyTimer = 0;
+
+        if (2 > activeFactions.size()) {
+            return;
+        }
+        String f1 = activeFactions.get(rand.nextInt(activeFactions.size()));
+        String f2 = activeFactions.get(rand.nextInt(activeFactions.size()));
+        if (f1.equals(f2)) {
+            return;
+        }
+
+        String key = getRelationKey(f1, f2);
+        String current = diplomacy.get(key);
+        if ("ALLY".equals(current) && rand.nextInt(4) == 0) {
+            diplomacy.put(key, "WAR");
+            broadcastMessage(TextFormatting.RED + "[TRAICION] La alianza entre " + f1 + " y " + f2 + " se ha roto! Estalla la guerra.");
+        } else if ("WAR".equals(current) && rand.nextInt(5) == 0) {
+            diplomacy.put(key, "ALLY");
+            broadcastMessage(TextFormatting.AQUA + "[PAZ] " + f1 + " y " + f2 + " han acordado una tregua y alianza.");
+        }
+    }
+
+    public static double calculatePower(EntityLiving mob) {
+        double power = mob.getMaxHealth();
+        for (EntityEquipmentSlot slot : EntityEquipmentSlot.values()) {
+            ItemStack stack = mob.getItemStackFromSlot(slot);
+            if (!stack.isEmpty()) {
+                power += 15.0 + (stack.isItemEnchanted() ? 20.0 : 0.0);
+            }
+        }
+        return power;
+    }
+
+    public static void updateLeader(EntityLiving mob) {
+        World world = mob.world;
+        if (world.isRemote) {
+            return;
+        }
+
+        String faction = assignOrJoinFaction(mob);
+        UUID currentLeaderId = factionLeaders.get(faction);
+        EntityLiving currentLeader = null;
+
+        if (currentLeaderId != null) {
+            for (Object obj : world.loadedEntityList) {
+                if (obj instanceof EntityLiving) {
+                    EntityLiving entity = (EntityLiving) obj;
+                    if (entity.getUniqueID().equals(currentLeaderId) && entity.isEntityAlive()) {
+                        currentLeader = entity;
+                        break;
+                    }
                 }
             }
         }
@@ -106,23 +184,24 @@ public class FactionManager {
             String bossName = generateRandomBossName();
             mob.setCustomNameTag(TextFormatting.GOLD + "[" + faction + "] Jefe " + bossName);
             mob.setAlwaysRenderNameTag(true);
-            if (mob.getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).getBaseValue() < 80.0D) {
+            if (80.0D > mob.getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).getBaseValue()) {
                 mob.getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(80.0D);
                 mob.setHealth(80.0F);
             }
         }
 
         if (mob.getUniqueID().equals(factionLeaders.get(faction))) {
-            BossInfoServer bossInfo = bossBars.computeIfAbsent(mob.getUniqueID(), id ->
-                new BossInfoServer(new TextComponentString(mob.getCustomNameTag()), BossInfo.Color.RED, BossInfo.Overlay.PROGRESS)
-            );
+            BossInfoServer bossInfo = bossBars.get(mob.getUniqueID());
+            if (bossInfo == null) {
+                bossInfo = new BossInfoServer(new TextComponentString(mob.getCustomNameTag()), BossInfo.Color.RED, BossInfo.Overlay.PROGRESS);
+                bossBars.put(mob.getUniqueID(), bossInfo);
+            }
             bossInfo.setPercent(mob.getHealth() / mob.getMaxHealth());
 
-            for (EntityPlayerMP player : world.getPlayers(EntityPlayerMP.class, p -> p.getDistanceSq(mob) < 1200)) {
-                bossInfo.addPlayer(player);
-            }
-            for (EntityPlayerMP player : new ArrayList<>(bossInfo.getPlayers())) {
-                if (player.getDistanceSq(mob) >= 1200 || !mob.isEntityAlive()) {
+            for (EntityPlayerMP player : world.playerEntities) {
+                if (1200.0D > player.getDistanceSq(mob)) {
+                    bossInfo.addPlayer(player);
+                } else {
                     bossInfo.removePlayer(player);
                 }
             }
@@ -143,7 +222,7 @@ public class FactionManager {
         }
 
         int count = factionCounts.getOrDefault(faction, 1) - 1;
-        if (count <= 0) {
+        if (0 >= count) {
             factionCounts.remove(faction);
             activeFactions.remove(faction);
             dangerAnnounced.remove(faction);
@@ -154,9 +233,9 @@ public class FactionManager {
     }
 
     public static void removeBossBar(UUID id) {
-        BossInfoServer bar = bossBars.remove(id);
-        if (bar != null) {
-            bar.setVisible(false);
-        }
-    }
+BossInfoServer bar = bossBars.remove(id);
+if (bar != null) {
+bar.setVisible(false);
+}
+}
 }
