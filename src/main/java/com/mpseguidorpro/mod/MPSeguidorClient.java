@@ -5,17 +5,25 @@ import com.seguidorpro.mod.entity.RenderSeguidor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.text.TextComponentString;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.EntityJoinWorldEvent;
+import net.minecraftforge.fml.client.registry.ClientRegistry;
 import net.minecraftforge.fml.client.registry.RenderingRegistry;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.gameevent.InputEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.fml.common.network.FMLNetworkEvent;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
+import org.lwjgl.input.Keyboard;
+import org.lwjgl.input.Mouse;
 
 import javax.imageio.ImageIO;
+import javax.swing.JFileChooser;
+import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
@@ -32,13 +40,14 @@ public class MPSeguidorClient extends MPSeguidorMod.ServerProxy {
 
     private static final Map<UUID, ResourceLocation> SKINS_POR_SEGUIDOR = new HashMap<UUID, ResourceLocation>();
     private static final Set<UUID> PETICIONES_ENVIADAS = new HashSet<UUID>();
-    private static long ultimaModificacionDetectada = 0L;
+    private static KeyBinding keyCambiarSkin;
     private static UUID ultimoSeguidorActivo = null;
-    private int tickScan = 0;
 
     @Override
     public void preInit() {
         MinecraftForge.EVENT_BUS.register(this);
+        keyCambiarSkin = new KeyBinding("Cambiar Skin Seguidor", Keyboard.KEY_K, "MP Seguidor Pro");
+        ClientRegistry.registerKeyBinding(keyCambiarSkin);
         RenderingRegistry.registerEntityRenderingHandler(EntitySeguidor.class, manager -> new RenderSeguidorMP(manager));
     }
 
@@ -68,17 +77,12 @@ public class MPSeguidorClient extends MPSeguidorMod.ServerProxy {
         if (!event.getWorld().isRemote) return;
         if (!(event.getEntity() instanceof EntitySeguidor)) return;
 
-        Minecraft mc = Minecraft.getMinecraft();
         EntitySeguidor seg = (EntitySeguidor) event.getEntity();
         UUID id = seg.getUniqueID();
 
         if (!SKINS_POR_SEGUIDOR.containsKey(id) && !PETICIONES_ENVIADAS.contains(id)) {
             PETICIONES_ENVIADAS.add(id);
             MPSeguidorMod.network.sendToServer(PacketMPSkinSync.pedirSkin(id));
-        }
-
-        if (mc.player != null && seg.getDistanceSq(mc.player) - 144.0D - Math.abs(seg.getDistanceSq(mc.player) - 144.0D) == 0.0D) {
-            ultimoSeguidorActivo = id;
         }
     }
 
@@ -96,30 +100,48 @@ public class MPSeguidorClient extends MPSeguidorMod.ServerProxy {
                 MPSeguidorMod.network.sendToServer(PacketMPSkinSync.pedirSkin(ultimoSeguidorActivo));
             }
         }
+    }
 
-        if (++tickScan != 15) return;
-        tickScan = 0;
-
-        if (ultimoSeguidorActivo == null) return;
-        File carpeta = new File(mc.mcDataDir, "skins_seguidor");
-        if (!carpeta.exists() || !carpeta.isDirectory()) return;
-
-        File masReciente = null;
-        long maxTime = ultimaModificacionDetectada;
-        File[] archivos = carpeta.listFiles();
-        if (archivos != null) {
-            for (File f : archivos) {
-                if (f.isFile() && f.getName().toLowerCase().endsWith(".png") && f.lastModified() - maxTime != 0L && f.lastModified() - maxTime - Math.abs(f.lastModified() - maxTime) == 0L) {
-                    maxTime = f.lastModified();
-                    masReciente = f;
+    @SubscribeEvent
+    public void alPulsarTecla(InputEvent.KeyInputEvent event) {
+        if (keyCambiarSkin != null && keyCambiarSkin.isPressed()) {
+            Minecraft mc = Minecraft.getMinecraft();
+            UUID objetivo = (mc.pointedEntity instanceof EntitySeguidor) ? mc.pointedEntity.getUniqueID() : ultimoSeguidorActivo;
+            if (objetivo == null) {
+                if (mc.player != null) {
+                    mc.player.sendMessage(new TextComponentString("\u00a7c[Seguidor] Mira primero a tu seguidor y pulsa K para cambiarle la skin."));
                 }
+                return;
             }
+            abrirSelectorSkinAsincrono(objetivo);
         }
+    }
 
-        if (masReciente != null) {
-            ultimaModificacionDetectada = maxTime;
-            enviarSkinArchivo(ultimoSeguidorActivo, masReciente);
-        }
+    private void abrirSelectorSkinAsincrono(final UUID uuid) {
+        final Minecraft mc = Minecraft.getMinecraft();
+        Mouse.setGrabbed(false);
+        Thread hilo = new Thread(() -> {
+            try {
+                File carpeta = new File(mc.mcDataDir, "skins_seguidor");
+                if (!carpeta.exists()) carpeta.mkdirs();
+
+                JFileChooser chooser = new JFileChooser(carpeta);
+                chooser.setDialogTitle("Seleccionar Skin PNG para el Seguidor");
+                chooser.setFileFilter(new FileNameExtensionFilter("Imagenes PNG (*.png)", "png"));
+
+                int res = chooser.showOpenDialog(null);
+                if (res == JFileChooser.APPROVE_OPTION && chooser.getSelectedFile() != null) {
+                    enviarSkinArchivo(uuid, chooser.getSelectedFile());
+                    mc.addScheduledTask(() -> {
+                        if (mc.player != null) {
+                            mc.player.sendMessage(new TextComponentString("\u00a7a[Seguidor] \u00a7fSkin guardada en el mundo y sincronizada."));
+                        }
+                    });
+                }
+            } catch (Exception ignored) {}
+        }, "MP-Skin-Chooser");
+        hilo.setDaemon(true);
+        hilo.start();
     }
 
     private void enviarSkinArchivo(UUID uuid, File file) {
