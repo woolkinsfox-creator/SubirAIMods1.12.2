@@ -1,0 +1,10 @@
+[
+{
+  "modid": "mobsai",
+  "name": "Mobs AI",
+  "description": "Mobs con IA progresiva, almacenes vanilla, yunques, encantamientos, facciones aleatorias, guerras y alianzas.",
+  "version": "2.0.0",
+  "mcversion": "1.12.2",
+  "authorList": ["woolkinsfox-creator"]
+}
+]
