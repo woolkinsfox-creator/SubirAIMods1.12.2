@@ -14,6 +14,7 @@ import net.minecraft.init.Enchantments;
 import net.minecraft.init.SoundEvents;
 import net.minecraft.item.*;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.network.datasync.DataParameter;
 import net.minecraft.pathfinding.PathNavigateGround;
 import net.minecraft.pathfinding.PathNodeType;
 import net.minecraft.util.EnumHand;
@@ -22,6 +23,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 
+import java.lang.reflect.Field;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +49,11 @@ public class SeguidorAIAddon {
         NBTTagCompound tag = new NBTTagCompound();
         seg.writeToNBT(tag);
         if (!tag.getBoolean("Contratado")) return;
+
+        // 1. Evitar que se quede quieto/abatido mientras regenera vida
+        if (tag.getBoolean("Abatido") || tag.getBoolean("Durmiendo")) {
+            desbloquearMovimientoRegeneracion(seg, tag);
+        }
 
         EstadoIA estado = ESTADOS.get(seg.getUniqueID());
         if (estado == null) {
@@ -79,6 +86,26 @@ public class SeguidorAIAddon {
         } else {
             limpiarProgresoBloque(seg, estado);
         }
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static void desbloquearMovimientoRegeneracion(EntitySeguidor seg, NBTTagCompound tag) {
+        try {
+            tag.setBoolean("Abatido", false);
+            tag.setBoolean("Durmiendo", false);
+            seg.readFromNBT(tag);
+        } catch (Exception ignored) {}
+
+        try {
+            for (Field f : seg.getClass().getDeclaredFields()) {
+                f.setAccessible(true);
+                String n = f.getName().toUpperCase();
+                Object val = f.get(seg);
+                if (val instanceof DataParameter && (n.contains("ABATIDO") || n.contains("DURMIENDO"))) {
+                    seg.getDataManager().set((DataParameter) val, Boolean.FALSE);
+                }
+            }
+        } catch (Exception ignored) {}
     }
 
     private static void configurarEvitarPeligros(EntitySeguidor seg) {
@@ -242,6 +269,7 @@ public class SeguidorAIAddon {
         BlockPos sueloDelante = pies.add(stepX, -1, stepZ);
         BlockPos cuerpoDelante = pies.add(stepX, 0, stepZ);
 
+        // A. Hay lava o abismo peligroso delante
         if (hayPeligroDebajo(seg.world, sueloDelante) || esBloquePeligroso(seg.world, cuerpoDelante)) {
             if (estado.cooldownPuente == 0 && intentarColocarPuente(seg, sueloDelante)) {
                 estado.cooldownPuente = 6;
@@ -250,13 +278,19 @@ public class SeguidorAIAddon {
                 return;
             }
 
-            BlockPos rodeo = buscarRodeoSeguro(seg.world, pies, stepX, stepZ);
+            // Buscar un rodeo seguro que realmente acerque al dueno sin irse sin control
+            BlockPos rodeo = buscarRodeoSeguroHaciaDueno(seg.world, pies, dueno);
             if (rodeo != null) {
                 seg.getNavigator().tryMoveToXYZ(rodeo.getX() + 0.5D, rodeo.getY(), rodeo.getZ() + 0.5D, 1.15D);
-                return;
+            } else {
+                // No hay camino seguro ni bloques: se detiene en el borde seguro mirando al dueno
+                seg.getNavigator().clearPath();
+                seg.getLookHelper().setLookPositionWithEntity(dueno, 30.0F, 30.0F);
             }
+            return;
         }
 
+        // B. Si lleva atascado contra pared o encerrado, rompe el bloque con la herramienta adecuada
         if (estado.ultimaPos != null && estado.ultimaPos.distanceSq(pies) < 1.5D) {
             estado.ticksAtascado++;
         } else {
@@ -266,7 +300,7 @@ public class SeguidorAIAddon {
             return;
         }
 
-        if (estado.ticksAtascado < 50) return;
+        if (estado.ticksAtascado < 40) return;
 
         BlockPos obstaculo = buscarBloqueObstaculoSeguro(seg, stepX, stepZ);
         if (obstaculo == null) return;
@@ -306,7 +340,7 @@ public class SeguidorAIAddon {
             }
             seg.world.destroyBlock(obstaculo, false);
             limpiarProgresoBloque(seg, estado);
-            estado.ticksAtascado = 25;
+            estado.ticksAtascado = 20;
         }
     }
 
@@ -334,21 +368,27 @@ public class SeguidorAIAddon {
         return false;
     }
 
-    private static BlockPos buscarRodeoSeguro(World world, BlockPos pies, int stepX, int stepZ) {
-        int[][] dirs = {
-            { -stepZ, stepX },
-            { stepZ, -stepX },
-            { -stepZ * 2, stepX * 2 },
-            { stepZ * 2, -stepX * 2 },
-            { -stepX, -stepZ }
-        };
-        for (int[] d : dirs) {
-            BlockPos cand = pies.add(d[0], 0, d[1]);
-            if (world.isAirBlock(cand) && world.isAirBlock(cand.up()) && !hayPeligroDebajo(world, cand.down())) {
-                return cand;
+    // Busca un paso seguro alrededor de la lava que realmente acerque al dueno
+    private static BlockPos buscarRodeoSeguroHaciaDueno(World world, BlockPos pies, EntityPlayer dueno) {
+        BlockPos posDueno = dueno.getPosition();
+        double distActual = pies.distanceSq(posDueno);
+        BlockPos mejorPaso = null;
+        double mejorDist = distActual + 2.0D;
+
+        for (int dx = -4; dx <= 4; dx++) {
+            for (int dz = -4; dz <= 4; dz++) {
+                if (dx == 0 && dz == 0) continue;
+                BlockPos cand = pies.add(dx, 0, dz);
+                if (world.isAirBlock(cand) && world.isAirBlock(cand.up()) && !hayPeligroDebajo(world, cand.down())) {
+                    double d = cand.distanceSq(posDueno);
+                    if (d < mejorDist) {
+                        mejorDist = d;
+                        mejorPaso = cand;
+                    }
+                }
             }
         }
-        return null;
+        return mejorPaso;
     }
 
     private static BlockPos buscarBloqueObstaculoSeguro(EntitySeguidor seg, int stepX, int stepZ) {
@@ -392,26 +432,26 @@ public class SeguidorAIAddon {
         double mejorDist = Double.MAX_VALUE;
         for (int dx = -radio; dx <= radio; dx++) {
             for (int dy = -4; dy <= 5; dy++) {
-                for (int dz = -radio; dz <= radio; dz++) {
-                    BlockPos p = centro.add(dx, dy, dz);
-                    IBlockState st = world.getBlockState(p);
-                    if (st.getBlock().getRegistryName() != null) {
-                        String path = st.getBlock().getRegistryName().getResourcePath().toLowerCase();
-                        if ((path.contains("ore") || path.contains("mena")) && !hayPeligroDebajo(world, p.down())) {
-                            double d = centro.distanceSq(p);
-                            if (d < mejorDist) {
-                                mejorDist = d;
-                                mejor = p;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        return mejor;
-    }
-
-    public static int calcularTicksJugador(EntitySeguidor seg, World world, BlockPos pos) {
+for (int dz = -radio; dz <= radio; dz++) {
+BlockPos p = centro.add(dx, dy, dz);
+IBlockState st = world.getBlockState(p);
+if (st.getBlock().getRegistryName() != null) {
+String path = st.getBlock().getRegistryName().getResourcePath().toLowerCase();
+if ((path.contains("ore") || path.contains("mena")) && !hayPeligroDebajo(world, p.down())) {
+double d = centro.distanceSq(p);
+if (d < mejorDist) {
+mejorDist = d;
+mejor = p;
+}
+}
+}
+}
+}
+}
+return mejor;
+}
+// Calcula la velocidad exacta de rotura segun la herramienta equipada (hacha, pico o pala) y Eficiencia
+public static int calcularTicksJugador(EntitySeguidor seg, World world, BlockPos pos) {
 IBlockState state = world.getBlockState(pos);
 float hardness = state.getBlockHardness(world, pos);
 if (hardness < 0.0F) return 999999;
@@ -435,14 +475,15 @@ float damagePerTick = speed / hardness / divisor;
 if (damagePerTick >= 1.0F) return 1;
 return Math.max(2, (int) Math.ceil(1.0F / damagePerTick));
 }
+// Equipa automaticamente hacha para madera, pico para piedra/minerales o pala para tierra/arena
 private static void equiparMejorHerramientaPara(EntitySeguidor seg, IBlockState state) {
 ItemStack actual = seg.getHeldItemMainhand();
-float mejorVel = (!actual.isEmpty()) ? actual.getDestroySpeed(state) : 1.0F;
+float mejorVel = (!actual.isEmpty()) ? getVelocidadRealConEficiencia(actual, state) : 1.0F;
 int mejorSlot = -1;
 for (int i = 0; i < seg.mochila.getSizeInventory(); i++) {
 ItemStack st = seg.mochila.getStackInSlot(i);
-if (!st.isEmpty() && (st.getItem() instanceof ItemPickaxe || st.getItem() instanceof ItemSpade || st.getItem() instanceof ItemAxe)) {
-float vel = st.getDestroySpeed(state);
+if (!st.isEmpty() && (st.getItem() instanceof ItemPickaxe || st.getItem() instanceof ItemAxe || st.getItem() instanceof ItemSpade)) {
+float vel = getVelocidadRealConEficiencia(st, state);
 if (vel > mejorVel) {
 mejorVel = vel;
 mejorSlot = i;
@@ -454,6 +495,14 @@ ItemStack elegida = seg.mochila.removeStackFromSlot(mejorSlot);
 if (!actual.isEmpty()) seg.guardarEnMochila(actual);
 seg.setHeldItem(EnumHand.MAIN_HAND, elegida);
 }
+}
+private static float getVelocidadRealConEficiencia(ItemStack tool, IBlockState state) {
+float speed = tool.getDestroySpeed(state);
+if (speed > 1.0F) {
+int eff = EnchantmentHelper.getEnchantmentLevel(Enchantments.EFFICIENCY, tool);
+if (eff > 0) speed += (eff * eff + 1);
+}
+return speed;
 }
 private static void limpiarProgresoBloque(EntitySeguidor seg, EstadoIA estado) {
 if (estado.bloqueRompiendo != null) {
