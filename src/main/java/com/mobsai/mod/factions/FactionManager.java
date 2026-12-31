@@ -89,7 +89,7 @@ public class FactionManager {
     }
 
     private static String getRelationKey(String f1, String f2) {
-        return f1.compareTo(f2)  e.getUniqueID().equals(currentLeaderId))) {
+        if (f1.compareTo(f2)  e.getUniqueID().equals(currentLeaderId))) {
                 if (entity.isEntityAlive()) {
                     currentLeader = entity;
                     break;
@@ -149,13 +149,14 @@ public class FactionManager {
             dangerAnnounced.remove(faction);
             broadcastMessage(TextFormatting.GRAY + "[DISOLUCION] La faccion " + faction + " ha caido y sus miembros restantes se han dispersado.");
         } else {
-factionCounts.put(faction, count);
-}
-}
-public static void removeBossBar(UUID id) {
-BossInfoServer bar = bossBars.remove(id);
-if (bar != null) {
-bar.setVisible(false);
-}
-}
+            factionCounts.put(faction, count);
+        }
+    }
+
+    public static void removeBossBar(UUID id) {
+        BossInfoServer bar = bossBars.remove(id);
+        if (bar != null) {
+            bar.setVisible(false);
+        }
+    }
 }
