@@ -23,6 +23,9 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 @Mod(modid = "baculopets", name = "Baculo de Mascotas", version = "1.0.0")
 @Mod.EventBusSubscriber
 public class BaculoMod {
+    @Mod.Instance("baculopets")
+    public static BaculoMod instance;
+
     public static final SimpleNetworkWrapper NETWORK = NetworkRegistry.INSTANCE.newSimpleChannel("baculopets");
     public static final Item BACULO = new ItemBaculoOrdenes();
     public static final Item CARAMELO = new ItemCarameloDomar();
@@ -35,7 +38,7 @@ public class BaculoMod {
     @Mod.EventHandler
     public void init(FMLInitializationEvent e) {
         MinecraftForge.EVENT_BUS.register(new ManejadorEquipoMascota());
-        NetworkRegistry.INSTANCE.registerGuiHandler("baculopets", new GuiHandler());
+        NetworkRegistry.INSTANCE.registerGuiHandler(instance, new GuiHandler());
     }
 
     @SubscribeEvent
