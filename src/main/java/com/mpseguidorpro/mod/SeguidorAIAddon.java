@@ -191,7 +191,6 @@ public class SeguidorAIAddon {
             seg.getNavigator().clearPath();
         }
     }
-
     public static boolean esBloquePeligroso(World world, BlockPos pos) {
         if (world == null || pos == null) return false;
         IBlockState st = world.getBlockState(pos);
@@ -238,197 +237,215 @@ public class SeguidorAIAddon {
                 } else if (st.getBlock() instanceof BlockFenceGate && st.getValue(BlockFenceGate.OPEN)) {
                     world.setBlockState(estado.ultimaPuertaAbierta, st.withProperty(BlockFenceGate.OPEN, Boolean.FALSE), 10);
                 }
-estado.ultimaPuertaAbierta = null;
-estado.ticksPuerta = 0;
-}
-}
-Vec3d look = seg.getLookVec();
-BlockPos[] candidatos = {
-base.add(Math.round(look.x), 0, Math.round(look.z)),
-base.add(Math.round(look.x), 1, Math.round(look.z)),
-base
-};
-for (BlockPos pos : candidatos) {
-IBlockState st = world.getBlockState(pos);
-if (st.getBlock() instanceof BlockDoor && st.getMaterial() != Material.IRON) {
-BlockPos abajo = (st.getValue(BlockDoor.HALF) == BlockDoor.EnumDoorHalf.UPPER) ? pos.down() : pos;
-IBlockState stAbajo = world.getBlockState(abajo);
-if (stAbajo.getBlock() instanceof BlockDoor && !stAbajo.getValue(BlockDoor.OPEN)) {
-((BlockDoor) stAbajo.getBlock()).toggleDoor(world, abajo, true);
-seg.swingArm(EnumHand.MAIN_HAND);
-estado.ultimaPuertaAbierta = abajo;
-estado.ticksPuerta = 0;
-break;
-}
-} else if (st.getBlock() instanceof BlockFenceGate && !st.getValue(BlockFenceGate.OPEN)) {
-world.setBlockState(pos, st.withProperty(BlockFenceGate.OPEN, Boolean.TRUE), 10);
-seg.swingArm(EnumHand.MAIN_HAND);
-estado.ultimaPuertaAbierta = pos;
-estado.ticksPuerta = 0;
-break;
-}
-}
-}
-private static void procesarAnimacionMineria(EntitySeguidor seg, EstadoIA estado) {
-BlockPos mineral = buscarMineralSeguroCercano(seg.world, seg.getPosition(), 10);
-if (mineral == null) {
-limpiarProgresoBloque(seg, estado);
-return;
-}
-double distSq = seg.getDistanceSq(mineral);
-if (distSq > 12.25D) {
-limpiarProgresoBloque(seg, estado);
-seg.getNavigator().tryMoveToXYZ(mineral.getX() + 0.5D, mineral.getY(), mineral.getZ() + 0.5D, 1.1D);
-return;
-}
-seg.getNavigator().clearPath();
-if (!mineral.equals(estado.bloqueRompiendo)) {
-limpiarProgresoBloque(seg, estado);
-estado.bloqueRompiendo = mineral;
-estado.progresoRomper = 0;
-}
-equiparMejorHerramientaPara(seg, seg.world.getBlockState(mineral));
-seg.getLookHelper().setLookPosition(mineral.getX() + 0.5D, mineral.getY() + 0.5D, mineral.getZ() + 0.5D, 30.0F, 30.0F);
-if (estado.progresoRomper % 5 == 0) {
-seg.swingArm(EnumHand.MAIN_HAND);
-}
-int ticksNecesarios = calcularTicksJugador(seg, seg.world, mineral);
-estado.progresoRomper++;
-int etapaGrieta = Math.min(9, estado.progresoRomper * 10 / Math.max(1, ticksNecesarios));
-seg.world.sendBlockBreakProgress(seg.getEntityId(), mineral, etapaGrieta);
-if (estado.progresoRomper >= ticksNecesarios) {
-IBlockState st = seg.world.getBlockState(mineral);
-List drops = st.getBlock().getDrops(seg.world, mineral, st, 0);
-for (ItemStack drop : drops) {
-ItemStack sobra = seg.guardarEnMochila(drop);
-if (!sobra.isEmpty()) seg.entityDropItem(sobra, 0.2F);
-}
-seg.world.destroyBlock(mineral, false);
-limpiarProgresoBloque(seg, estado);
-}
-}
-private static boolean intentarColocarPuente(EntitySeguidor seg, BlockPos posSuelo) {
-World world = seg.world;
-IBlockState actual = world.getBlockState(posSuelo);
-if (!actual.getBlock().isReplaceable(world, posSuelo) && !world.isAirBlock(posSuelo)) return false;
-for (int i = 0; seg.mochila.getSizeInventory() > i; i++) {
-ItemStack st = seg.mochila.getStackInSlot(i);
-if (!st.isEmpty() && st.getItem() instanceof ItemBlock) {
-Block b = ((ItemBlock) st.getItem()).getBlock();
-if (!(b instanceof net.minecraft.block.BlockFalling) && b != Blocks.TNT && b != Blocks.CACTUS && b != Blocks.MAGMA) {
-IBlockState estadoPoner = b.getDefaultState();
-if (estadoPoner.getMaterial().isSolid()) {
-world.setBlockState(posSuelo, estadoPoner, 3);
-st.shrink(1);
-if (st.isEmpty()) seg.mochila.setInventorySlotContents(i, ItemStack.EMPTY);
-seg.swingArm(EnumHand.MAIN_HAND);
-world.playSound(null, posSuelo, SoundEvents.BLOCK_STONE_PLACE, SoundCategory.BLOCKS, 0.8F, 1.0F);
-return true;
-}
-}
-}
-}
-return false;
-}
-private static BlockPos buscarRodeoSeguroHaciaDueno(World world, BlockPos pies, EntityPlayer dueno) {
-BlockPos posDueno = dueno.getPosition();
-double distActual = pies.distanceSq(posDueno);
-BlockPos mejorPaso = null;
-double mejorDist = distActual + 2.0D;
-for (int dx = -4; 4 >= dx; dx++) {
-for (int dz = -4; 4 >= dz; dz++) {
-if (dx != 0 || dz != 0) {
-BlockPos cand = pies.add(dx, 0, dz);
-if (world.isAirBlock(cand) && world.isAirBlock(cand.up()) && !hayPeligroDebajo(world, cand.down())) {
-double d = cand.distanceSq(posDueno);
-if (mejorDist > d) {
-mejorDist = d;
-mejorPaso = cand;
-}
-}
-}
-}
-}
-return mejorPaso;
-}
-private static BlockPos buscarMineralSeguroCercano(World world, BlockPos centro, int radio) {
-BlockPos mejor = null;
-double mejorDist = Double.MAX_VALUE;
-for (int dx = -radio; radio >= dx; dx++) {
-for (int dy = -4; 5 >= dy; dy++) {
-for (int dz = -radio; radio >= dz; dz++) {
-BlockPos p = centro.add(dx, dy, dz);
-IBlockState st = world.getBlockState(p);
-if (st.getBlock().getRegistryName() != null) {
-String path = st.getBlock().getRegistryName().getResourcePath().toLowerCase();
-if ((path.contains("ore") || path.contains("mena")) && !hayPeligroDebajo(world, p.down())) {
-double d = centro.distanceSq(p);
-if (mejorDist > d) {
-mejorDist = d;
-mejor = p;
-}
-}
-}
-}
-}
-}
-return mejor;
-}
-public static int calcularTicksJugador(EntitySeguidor seg, World world, BlockPos pos) {
-IBlockState state = world.getBlockState(pos);
-float hardness = state.getBlockHardness(world, pos);
-if (0.0F > hardness) return 999999;
-if (hardness == 0.0F) return 1;
-ItemStack tool = seg.getHeldItemMainhand();
-float speed = !tool.isEmpty() ? tool.getDestroySpeed(state) : 1.0F;
-if (speed > 1.0F) {
-int eff = EnchantmentHelper.getEnchantmentLevel(Enchantments.EFFICIENCY, tool);
-if (eff > 0) speed += (eff * eff + 1);
-}
-String reqTool = state.getBlock().getHarvestTool(state);
-boolean canHarvest = (reqTool == null);
-if (!canHarvest && !tool.isEmpty()) {
-int toolLvl = tool.getItem().getHarvestLevel(tool, reqTool, null, state);
-if (toolLvl >= state.getBlock().getHarvestLevel(state)) canHarvest = true;
-}
-float divisor = canHarvest ? 30.0F : 100.0F;
-float damagePerTick = speed / hardness / divisor;
-if (damagePerTick >= 1.0F) return 1;
-return Math.max(2, (int) Math.ceil(1.0F / damagePerTick));
-}
-private static void equiparMejorHerramientaPara(EntitySeguidor seg, IBlockState state) {
-ItemStack actual = seg.getHeldItemMainhand();
-float mejorVel = !actual.isEmpty() ? getVelocidadRealConEficiencia(actual, state) : 1.0F;
-int mejorSlot = -1;
-for (int i = 0; seg.mochila.getSizeInventory() > i; i++) {
-ItemStack st = seg.mochila.getStackInSlot(i);
-if (!st.isEmpty() && (st.getItem() instanceof net.minecraft.item.ItemPickaxe || st.getItem() instanceof net.minecraft.item.ItemAxe || st.getItem() instanceof net.minecraft.item.ItemSpade)) {
-float vel = getVelocidadRealConEficiencia(st, state);
-if (vel > mejorVel) {
-mejorVel = vel;
-mejorSlot = i;
-}
-}
-}
-if (mejorSlot != -1) {
-ItemStack elegida = seg.mochila.removeStackFromSlot(mejorSlot);
-if (!actual.isEmpty()) seg.guardarEnMochila(actual);
-seg.setHeldItem(EnumHand.MAIN_HAND, elegida);
-}
-}
-private static float getVelocidadRealConEficiencia(ItemStack tool, IBlockState state) {
-float speed = tool.getDestroySpeed(state);
-if (speed > 1.0F) {
-int eff = EnchantmentHelper.getEnchantmentLevel(Enchantments.EFFICIENCY, tool);
-if (eff > 0) speed += (eff * eff + 1);
-}
-return speed;
-}
-private static void limpiarProgresoBloque(EntitySeguidor seg, EstadoIA estado) {
-if (estado.bloqueRompiendo != null) {
-seg.world.sendBlockBreakProgress(seg.getEntityId(), estado.bloqueRompiendo, -1);
-estado.bloqueRompiendo = null;
-estado.progresoRomper = 0;
-}
-}
+                estado.ultimaPuertaAbierta = null;
+                estado.ticksPuerta = 0;
+            }
+        }
+
+        Vec3d look = seg.getLookVec();
+        BlockPos[] candidatos = {
+                base.add(Math.round(look.x), 0, Math.round(look.z)),
+                base.add(Math.round(look.x), 1, Math.round(look.z)),
+                base
+        };
+
+        for (BlockPos pos : candidatos) {
+            IBlockState st = world.getBlockState(pos);
+            if (st.getBlock() instanceof BlockDoor && st.getMaterial() != Material.IRON) {
+                BlockPos abajo = (st.getValue(BlockDoor.HALF) == BlockDoor.EnumDoorHalf.UPPER) ? pos.down() : pos;
+                IBlockState stAbajo = world.getBlockState(abajo);
+                if (stAbajo.getBlock() instanceof BlockDoor && !stAbajo.getValue(BlockDoor.OPEN)) {
+                    ((BlockDoor) stAbajo.getBlock()).toggleDoor(world, abajo, true);
+                    seg.swingArm(EnumHand.MAIN_HAND);
+                    estado.ultimaPuertaAbierta = abajo;
+                    estado.ticksPuerta = 0;
+                    break;
+                }
+            } else if (st.getBlock() instanceof BlockFenceGate && !st.getValue(BlockFenceGate.OPEN)) {
+                world.setBlockState(pos, st.withProperty(BlockFenceGate.OPEN, Boolean.TRUE), 10);
+                seg.swingArm(EnumHand.MAIN_HAND);
+                estado.ultimaPuertaAbierta = pos;
+                estado.ticksPuerta = 0;
+                break;
+            }
+        }
+    }
+
+    private static void procesarAnimacionMineria(EntitySeguidor seg, EstadoIA estado) {
+        BlockPos mineral = buscarMineralSeguroCercano(seg.world, seg.getPosition(), 10);
+        if (mineral == null) {
+            limpiarProgresoBloque(seg, estado);
+            return;
+        }
+
+        double distSq = seg.getDistanceSq(mineral);
+        if (distSq > 12.25D) {
+            limpiarProgresoBloque(seg, estado);
+            seg.getNavigator().tryMoveToXYZ(mineral.getX() + 0.5D, mineral.getY(), mineral.getZ() + 0.5D, 1.1D);
+            return;
+        }
+
+        seg.getNavigator().clearPath();
+        if (!mineral.equals(estado.bloqueRompiendo)) {
+            limpiarProgresoBloque(seg, estado);
+            estado.bloqueRompiendo = mineral;
+            estado.progresoRomper = 0;
+        }
+
+        equiparMejorHerramientaPara(seg, seg.world.getBlockState(mineral));
+        seg.getLookHelper().setLookPosition(mineral.getX() + 0.5D, mineral.getY() + 0.5D, mineral.getZ() + 0.5D, 30.0F, 30.0F);
+
+        if (estado.progresoRomper % 5 == 0) {
+            seg.swingArm(EnumHand.MAIN_HAND);
+        }
+
+        int ticksNecesarios = calcularTicksJugador(seg, seg.world, mineral);
+        estado.progresoRomper++;
+
+        int etapaGrieta = Math.min(9, estado.progresoRomper * 10 / Math.max(1, ticksNecesarios));
+        seg.world.sendBlockBreakProgress(seg.getEntityId(), mineral, etapaGrieta);
+
+        if (estado.progresoRomper >= ticksNecesarios) {
+            IBlockState st = seg.world.getBlockState(mineral);
+            List<ItemStack> drops = st.getBlock().getDrops(seg.world, mineral, st, 0);
+            for (ItemStack drop : drops) {
+                ItemStack sobra = seg.guardarEnMochila(drop);
+                if (!sobra.isEmpty()) seg.entityDropItem(sobra, 0.2F);
+            }
+            seg.world.destroyBlock(mineral, false);
+            limpiarProgresoBloque(seg, estado);
+        }
+    }
+    private static boolean intentarColocarPuente(EntitySeguidor seg, BlockPos posSuelo) {
+        World world = seg.world;
+        IBlockState actual = world.getBlockState(posSuelo);
+        if (!actual.getBlock().isReplaceable(world, posSuelo) && !world.isAirBlock(posSuelo)) return false;
+
+        for (int i = 0; seg.mochila.getSizeInventory() > i; i++) {
+            ItemStack st = seg.mochila.getStackInSlot(i);
+            if (!st.isEmpty() && st.getItem() instanceof ItemBlock) {
+                Block b = ((ItemBlock) st.getItem()).getBlock();
+                if (!(b instanceof net.minecraft.block.BlockFalling) && b != Blocks.TNT && b != Blocks.CACTUS && b != Blocks.MAGMA) {
+                    IBlockState estadoPoner = b.getDefaultState();
+                    if (estadoPoner.getMaterial().isSolid()) {
+                        world.setBlockState(posSuelo, estadoPoner, 3);
+                        st.shrink(1);
+                        if (st.isEmpty()) seg.mochila.setInventorySlotContents(i, ItemStack.EMPTY);
+                        seg.swingArm(EnumHand.MAIN_HAND);
+                        world.playSound(null, posSuelo, SoundEvents.BLOCK_STONE_PLACE, SoundCategory.BLOCKS, 0.8F, 1.0F);
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private static BlockPos buscarRodeoSeguroHaciaDueno(World world, BlockPos pies, EntityPlayer dueno) {
+        BlockPos posDueno = dueno.getPosition();
+        double distActual = pies.distanceSq(posDueno);
+        BlockPos mejorPaso = null;
+        double mejorDist = distActual + 2.0D;
+
+        for (int dx = -4; 4 >= dx; dx++) {
+            for (int dz = -4; 4 >= dz; dz++) {
+                if (dx != 0 || dz != 0) {
+                    BlockPos cand = pies.add(dx, 0, dz);
+                    if (world.isAirBlock(cand) && world.isAirBlock(cand.up()) && !hayPeligroDebajo(world, cand.down())) {
+                        double d = cand.distanceSq(posDueno);
+                        if (mejorDist > d) {
+                            mejorDist = d;
+                            mejorPaso = cand;
+                        }
+                    }
+                }
+            }
+        }
+        return mejorPaso;
+    }
+
+    private static BlockPos buscarMineralSeguroCercano(World world, BlockPos centro, int radio) {
+        BlockPos mejor = null;
+        double mejorDist = Double.MAX_VALUE;
+        for (int dx = -radio; radio >= dx; dx++) {
+            for (int dy = -4; 5 >= dy; dy++) {
+                for (int dz = -radio; radio >= dz; dz++) {
+                    BlockPos p = centro.add(dx, dy, dz);
+                    IBlockState st = world.getBlockState(p);
+                    if (st.getBlock().getRegistryName() != null) {
+                        String path = st.getBlock().getRegistryName().getResourcePath().toLowerCase();
+                        if ((path.contains("ore") || path.contains("mena")) && !hayPeligroDebajo(world, p.down())) {
+                            double d = centro.distanceSq(p);
+                            if (mejorDist > d) {
+                                mejorDist = d;
+                                mejor = p;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return mejor;
+    }
+
+    public static int calcularTicksJugador(EntitySeguidor seg, World world, BlockPos pos) {
+        IBlockState state = world.getBlockState(pos);
+        float hardness = state.getBlockHardness(world, pos);
+        if (0.0F > hardness) return 999999;
+        if (hardness == 0.0F) return 1;
+        ItemStack tool = seg.getHeldItemMainhand();
+        float speed = !tool.isEmpty() ? tool.getDestroySpeed(state) : 1.0F;
+        if (speed > 1.0F) {
+            int eff = EnchantmentHelper.getEnchantmentLevel(Enchantments.EFFICIENCY, tool);
+            if (eff > 0) speed += (eff * eff + 1);
+        }
+        String reqTool = state.getBlock().getHarvestTool(state);
+        boolean canHarvest = (reqTool == null);
+        if (!canHarvest && !tool.isEmpty()) {
+            int toolLvl = tool.getItem().getHarvestLevel(tool, reqTool, null, state);
+            if (toolLvl >= state.getBlock().getHarvestLevel(state)) canHarvest = true;
+        }
+        float divisor = canHarvest ? 30.0F : 100.0F;
+        float damagePerTick = speed / hardness / divisor;
+        if (damagePerTick >= 1.0F) return 1;
+        return Math.max(2, (int) Math.ceil(1.0F / damagePerTick));
+    }
+
+    private static void equiparMejorHerramientaPara(EntitySeguidor seg, IBlockState state) {
+        ItemStack actual = seg.getHeldItemMainhand();
+        float mejorVel = !actual.isEmpty() ? getVelocidadRealConEficiencia(actual, state) : 1.0F;
+        int mejorSlot = -1;
+        for (int i = 0; seg.mochila.getSizeInventory() > i; i++) {
+            ItemStack st = seg.mochila.getStackInSlot(i);
+            if (!st.isEmpty() && (st.getItem() instanceof net.minecraft.item.ItemPickaxe || st.getItem() instanceof net.minecraft.item.ItemAxe || st.getItem() instanceof net.minecraft.item.ItemSpade)) {
+                float vel = getVelocidadRealConEficiencia(st, state);
+                if (vel > mejorVel) {
+                    mejorVel = vel;
+                    mejorSlot = i;
+                }
+            }
+        }
+        if (mejorSlot != -1) {
+            ItemStack elegida = seg.mochila.removeStackFromSlot(mejorSlot);
+            if (!actual.isEmpty()) seg.guardarEnMochila(actual);
+            seg.setHeldItem(EnumHand.MAIN_HAND, elegida);
+        }
+    }
+
+    private static float getVelocidadRealConEficiencia(ItemStack tool, IBlockState state) {
+        float speed = tool.getDestroySpeed(state);
+        if (speed > 1.0F) {
+            int eff = EnchantmentHelper.getEnchantmentLevel(Enchantments.EFFICIENCY, tool);
+            if (eff > 0) speed += (eff * eff + 1);
+        }
+        return speed;
+    }
+
+    private static void limpiarProgresoBloque(EntitySeguidor seg, EstadoIA estado) {
+        if (estado.bloqueRompiendo != null) {
+            seg.world.sendBlockBreakProgress(seg.getEntityId(), estado.bloqueRompiendo, -1);
+            estado.bloqueRompiendo = null;
+            estado.progresoRomper = 0;
+        }
+    }
 }
