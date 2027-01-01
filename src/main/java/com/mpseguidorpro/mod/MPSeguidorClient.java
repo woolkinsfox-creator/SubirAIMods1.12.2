@@ -115,7 +115,6 @@ public class MPSeguidorClient extends MPSeguidorMod.ServerProxy {
 
         Map<UUID, ResourceLocation> baseMap = obtenerMapaSkinsBase();
 
-        // 1. Detecta cualquier cambio directo en SkinManagerSeguidor.SKINS (funciona en solitario y multijugador)
         if (baseMap != null) {
             for (Map.Entry<UUID, ResourceLocation> entry : new HashMap<UUID, ResourceLocation>(baseMap).entrySet()) {
                 UUID segId = entry.getKey();
@@ -138,7 +137,6 @@ public class MPSeguidorClient extends MPSeguidorMod.ServerProxy {
             }
         }
 
-        // 2. Asegura que todos los seguidores cargados tengan su skin pedida al mundo
         for (Object obj : mc.world.loadedEntityList) {
             if (obj instanceof EntitySeguidor) {
                 EntitySeguidor seg = (EntitySeguidor) obj;
@@ -224,4 +222,3 @@ public class MPSeguidorClient extends MPSeguidorMod.ServerProxy {
         }
     }
 }
-
